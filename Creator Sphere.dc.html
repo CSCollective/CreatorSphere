@@ -1,0 +1,886 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&amp;family=Bungee&amp;family=Bungee+Outline&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<script src="./image-slot.js"></script>
+<script src="./blocky-dude.js"></script>
+<style>
+body{margin:0;background:#0b0b0a;color:#f4f3ef;font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased}
+a{color:#f4f3ef;text-decoration:none}a:hover{color:oklch(0.8 0.17 95)}
+*{box-sizing:border-box}
+input,textarea,select,button{font-family:inherit}
+@keyframes cs-slide{from{transform:translateX(40px);opacity:0}}
+@keyframes cs-pop{from{opacity:0;transform:translateX(var(--tx,0)) translateY(10px) scale(.96)}}
+@keyframes cs-marq{from{transform:translate3d(0,0,0)}to{transform:translate3d(-25%,0,0)}}
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:#0b0b0a;color:#f4f3ef">
+
+  <header style="position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px clamp(20px,4vw,48px);background:#0b0b0a;border-bottom:2px solid #f4f3ef">
+    <div onClick="{{ goHome }}" style="position:relative;cursor:pointer;user-select:none">
+      <sc-if value="{{ logoShadow }}" hint-placeholder-val="{{ true }}">
+        <div style="position:absolute;left:3px;top:3px;display:flex;align-items:stretch;gap:4px;font-family:'Bungee Outline',sans-serif;line-height:.92;color:{{ logoShadowColor }};white-space:nowrap">
+          <span style="writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:clamp(13px,1.5vw,18px);letter-spacing:.04em">THE</span>
+          <span style="display:flex;flex-direction:column;justify-content:center;font-size:clamp(18px,2.2vw,26px);letter-spacing:.01em"><span>CREATOR</span><span>SPHERE</span></span>
+        </div>
+      </sc-if>
+      <div style="position:relative;display:flex;align-items:stretch;gap:4px;font-family:'Bungee Outline',sans-serif;line-height:.92;color:#f4f3ef;white-space:nowrap">
+          <span style="writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:clamp(13px,1.5vw,18px);letter-spacing:.04em">THE</span>
+          <span style="display:flex;flex-direction:column;justify-content:center;font-size:clamp(18px,2.2vw,26px);letter-spacing:.01em"><span>CREATOR</span><span>SPHERE</span></span>
+        </div>
+    </div>
+    <nav style="display:flex;align-items:center;gap:clamp(14px,2.4vw,32px);font:600 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+      <span onClick="{{ goHome }}" style="cursor:pointer;color:{{ navSvc }}" style-hover="color:oklch(0.8 0.17 95)">Services</span>
+      <span onClick="{{ goCrew }}" style="cursor:pointer;color:{{ navCrew }}" style-hover="color:oklch(0.8 0.17 95)">Crew</span>
+      <span onClick="{{ goStore }}" style="cursor:pointer;color:{{ navStore }}" style-hover="color:oklch(0.8 0.17 95)">Store</span>
+      <span onClick="{{ openCart }}" style="cursor:pointer;display:flex;align-items:center;gap:6px" style-hover="color:oklch(0.8 0.17 95)">Cart<span style="min-width:18px;padding:3px 5px;text-align:center;background:{{ cartBadgeBg }};color:#0b0b0a;font:700 10px/1 'JetBrains Mono',monospace">{{ cartCount }}</span></span>
+      <span onClick="{{ goAbout }}" style="cursor:pointer;color:{{ navAbout }}" style-hover="color:oklch(0.8 0.17 95)">About</span>
+      <button onClick="{{ openBook }}" style="cursor:pointer;padding:11px 16px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:4px 4px 0 oklch(0.8 0.17 95);transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 oklch(0.8 0.17 95)">Book →</button>
+    </nav>
+  </header>
+
+  <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
+    <main>
+      <section ref="{{ heroRef }}" onMouseMove="{{ heroMove }}" onMouseLeave="{{ heroLeave }}" style="position:relative;overflow:hidden;min-height:clamp(440px,52vw,620px);padding:clamp(48px,8vw,110px) clamp(20px,4vw,48px) clamp(36px,5vw,64px);display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end;justify-content:space-between">
+        <div style="position:absolute;inset:0;pointer-events:none">
+          <div style="position:absolute;left:0;right:0;top:38%;bottom:0;perspective:520px;perspective-origin:50% 0;overflow:hidden">
+            <div style="position:absolute;left:-60%;right:-60%;top:0;height:260%;transform:rotateX(64deg);transform-origin:50% 0;background-image:repeating-linear-gradient(90deg,rgba(244,243,239,.13) 0 1px,transparent 1px 64px),repeating-linear-gradient(0deg,rgba(244,243,239,.13) 0 1px,transparent 1px 64px);-webkit-mask-image:linear-gradient(180deg,transparent,#000 12%,#000);mask-image:linear-gradient(180deg,transparent,#000 12%,#000)"></div>
+          </div>
+          <div style="position:absolute;left:0;right:0;top:38%;height:1px;background:rgba(244,243,239,.28)"></div>
+          <blocky-dude name="Xodosu" scale="1.41" pose="type" prop="standdesk" style="position:absolute;left:84%;bottom:56%;transform-origin:50% 100%" dim="0.3"></blocky-dude>
+          <blocky-dude name="Alex" scale="1.46" prop="mic" style="position:absolute;left:48%;bottom:53%;transform-origin:50% 100%" dim="0.28"></blocky-dude>
+          <blocky-dude name="Josh" scale="1.57" prop="printer" prop-only="" style="position:absolute;left:63%;bottom:47%;transform-origin:50% 100%" dim="0.24"></blocky-dude>
+          <blocky-dude name="Josh" scale="1.57" data-walk="josh" style="position:absolute;left:63%;bottom:47%;transform-origin:50% 100%" dim="0.24"></blocky-dude>
+          <blocky-dude name="Kylian" scale="1.9" prop="bench" style="position:absolute;left:77%;bottom:29%;transform-origin:50% 100%" dim="0.18"></blocky-dude>
+          <blocky-dude name="Sam" scale="1.91" prop="amp" style="position:absolute;left:55%;bottom:29%;transform-origin:50% 100%" dim="0.13"></blocky-dude>
+          <blocky-dude name="Lukas" scale="2" pose="typesit" prop="desk" style="position:absolute;left:88%;bottom:24%;transform-origin:50% 100%" dim="0.1"></blocky-dude>
+          <blocky-dude name="Sam S" scale="2.26" prop="board" prop-only="" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
+          <blocky-dude name="Sam S" scale="2.26" data-walk="sams" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
+          <blocky-dude name="Hotshark" scale="2.34" prop="softbox" prop-only="" style="position:absolute;left:50%;bottom:6%;transform-origin:50% 100%" dim="0"></blocky-dude>
+          <blocky-dude name="Hotshark" scale="2.34" data-walk="hotshark" style="position:absolute;left:50%;bottom:6%;transform-origin:50% 100%" dim="0"></blocky-dude>
+        </div>
+        <div style="position:relative;flex:1 1 640px;min-width:0;display:flex;flex-direction:column;gap:clamp(14px,1.6vw,22px)">
+          <h1 style="margin:0;min-width:0;font-weight:900;font-stretch:125%;font-size:clamp(36px,6.6vw,120px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">We make<br><span style="color: rgb(11, 11, 10); -webkit-text-stroke: 2px rgb(244, 243, 239);">sh*!</span><br>happen.</h1>
+          <p style="margin:0;font:500 clamp(14px,1.3vw,17px)/1.4 'JetBrains Mono',monospace;color:#bdbbb4;text-wrap:pretty">You dream it, we build it — that's basically it…</p>
+        </div>
+
+      </section>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,4vw,48px) 12px;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">
+        <span>Services / 07</span><span>Hover to open — click to enter</span>
+      </div>
+
+      <sc-if value="{{ isRows }}" hint-placeholder-val="{{ true }}">
+        <div onMouseLeave="{{ clearHover }}" style="border-bottom:2px solid #f4f3ef">
+          <sc-for list="{{ services }}" as="s" hint-placeholder-count="6">
+            <div onMouseEnter="{{ s.enter }}" onClick="{{ s.open }}" style="position:relative;height:{{ s.rowH }}px;border-top:2px solid #f4f3ef;overflow:hidden;cursor:pointer;transition:height .55s cubic-bezier(.7,0,.2,1)">
+              <div style="position:absolute;inset:0;background:{{ s.tint }};opacity:{{ s.tintOp }};transition:opacity .45s ease;pointer-events:none"></div>
+              <div style="position:absolute;top:0;right:0;bottom:0;width:{{ s.imgW }};overflow:hidden;border-left:2px solid #0b0b0a;transition:width .6s cubic-bezier(.7,0,.2,1),filter .5s;filter:{{ s.imgFilter }}">
+                <image-slot id="svc-{{ s.id }}" shape="rect" placeholder="{{ s.ph }}" src="{{ s.img }}" credit="{{ s.credit }}" credit-href="{{ s.creditHref }}"></image-slot>
+                <div style="position:absolute;inset:0;background:{{ s.tint }};mix-blend-mode:multiply;opacity:{{ s.overlayOp }};transition:opacity .5s;pointer-events:none"></div>
+              </div>
+              <div style="position:relative;height:100%;display:flex;flex-direction:column;justify-content:space-between;padding:26px clamp(20px,4vw,48px);max-width:{{ s.textMax }};color:{{ s.ink }};transition:color .3s;pointer-events:none">
+                <div style="display:flex;align-items:baseline;gap:clamp(14px,2vw,28px)">
+                  <span style="font:600 14px/1 'JetBrains Mono',monospace;opacity:.7">{{ s.num }}</span>
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font-weight:900;font-stretch:125%;font-size:clamp(28px,4.6vw,68px);line-height:.95;letter-spacing:-.02em;text-transform:uppercase">{{ s.name }}</span>
+                    <div style="display:flex;align-items:center;gap:6px">
+                      <sc-for list="{{ s.projList }}" as="d" hint-placeholder-count="3">
+                        <span style="width:9px;height:9px;background:{{ s.dotColor }};transition:background .3s"></span>
+                      </sc-for>
+                      <span style="margin-left:6px;flex:none;white-space:nowrap;font:600 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;opacity:{{ s.detailOp }};transition:opacity .3s">{{ s.projCount }} projects</span>
+                    </div>
+                  </div>
+                  <span style="margin-left:auto;font:700 28px/1 'Archivo',sans-serif;transform:rotate({{ s.arrowRot }}deg);transition:transform .45s">→</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:18px;opacity:{{ s.detailOp }};transform:translateY({{ s.detailY }}px);transition:opacity .35s,transform .45s">
+                  <p style="margin:0;max-width:440px;font:500 17px/1.45 'Archivo',sans-serif;text-wrap:pretty">{{ s.blurb }}</p>
+                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:620px">
+                    <sc-for list="{{ s.projList }}" as="p" hint-placeholder-count="3">
+                      <div style="background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;box-shadow:4px 4px 0 rgba(11,11,10,.35);display:flex;flex-direction:column;min-width:0">
+                        <div style="position:relative;height:64px;overflow:hidden;border-bottom:2px solid #0b0b0a">
+                          <div style="position:absolute;inset:0;background-image:url({{ s.img }});background-size:cover;background-position:{{ p.pos }};filter:grayscale(1) contrast(1.1)"></div>
+                          <div style="position:absolute;inset:0;background:{{ s.tint }};mix-blend-mode:multiply;opacity:.55"></div>
+                          <span style="position:absolute;top:6px;left:6px;padding:3px 5px;background:#0b0b0a;font:600 9.5px/1 'JetBrains Mono',monospace">{{ p.year }}</span>
+                        </div>
+                        <div style="padding:8px 9px 9px;display:flex;flex-direction:column;gap:6px">
+                          <span style="font-weight:800;font-stretch:112%;font-size:12.5px;line-height:1.1;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ p.title }}</span>
+                          <div style="display:flex;gap:3px">
+                            <sc-for list="{{ p.tagDots }}" as="t" hint-placeholder-count="2">
+                              <span style="width:8px;height:8px;background:{{ t }}"></span>
+                            </sc-for>
+                          </div>
+                        </div>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ isCols }}" hint-placeholder-val="{{ false }}">
+        <div onMouseLeave="{{ clearHover }}" style="display:flex;height:min(680px,78vh);border-top:2px solid #f4f3ef;border-bottom:2px solid #f4f3ef">
+          <sc-for list="{{ services }}" as="s" hint-placeholder-count="6">
+            <div onMouseEnter="{{ s.enter }}" onClick="{{ s.open }}" style="position:relative;flex:{{ s.colFlex }} 1 0;min-width:0;border-right:2px solid #f4f3ef;overflow:hidden;cursor:pointer;transition:flex-grow .6s cubic-bezier(.7,0,.2,1)">
+              <div style="position:absolute;inset:0;filter:{{ s.imgFilter }};transition:filter .5s">
+                <image-slot id="col-{{ s.id }}" shape="rect" placeholder="{{ s.ph }}" src="{{ s.img }}" credit="{{ s.credit }}" credit-href="{{ s.creditHref }}"></image-slot>
+              </div>
+              <div style="position:absolute;inset:0;background:{{ s.tint }};opacity:{{ s.colTintOp }};mix-blend-mode:{{ s.colBlend }};transition:opacity .5s;pointer-events:none"></div>
+              <div style="position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,{{ s.tint }} 100%);opacity:{{ s.detailOp }};transition:opacity .5s;pointer-events:none"></div>
+              <span style="position:absolute;top:22px;left:20px;font:600 13px/1 'JetBrains Mono',monospace;color:{{ s.colInk }};pointer-events:none">{{ s.num }}</span>
+              <span style="position:absolute;left:18px;bottom:24px;writing-mode:vertical-rl;transform:rotate(180deg);font-weight:900;font-stretch:125%;font-size:32px;letter-spacing:-.01em;text-transform:uppercase;white-space:nowrap;color:#f4f3ef;opacity:{{ s.vertOp }};transition:opacity .3s;pointer-events:none">{{ s.short }}</span>
+              <div style="position:absolute;left:0;right:0;bottom:0;padding:28px;color:#0b0b0a;opacity:{{ s.detailOp }};transform:translateY({{ s.detailY }}px);transition:opacity .4s,transform .5s;pointer-events:none;min-width:360px">
+                <div style="font-weight:900;font-stretch:125%;font-size:clamp(30px,3.6vw,54px);line-height:.92;letter-spacing:-.02em;text-transform:uppercase">{{ s.name }}</div>
+                <p style="margin:14px 0 0;max-width:380px;font:500 15px/1.45 'Archivo',sans-serif">{{ s.blurb }}</p>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </sc-if>
+
+      <div style="overflow:hidden;border-bottom:2px solid #f4f3ef;padding:22px 0">
+        <div style="display:flex;width:max-content;animation:cs-marq 60s linear infinite;will-change:transform;font-family:'Bungee Outline',sans-serif;font-size:44px;line-height:1;white-space:nowrap">
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
+        </div>
+      </div>
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isCrew }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="padding:clamp(48px,8vw,110px) clamp(20px,4vw,48px) 0;border-bottom:2px solid #f4f3ef">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:12px">
+          <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase">The<br>crew</h1>
+          <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Currently on break — hover to wake them up</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin-top:32px">
+          <sc-for list="{{ crew }}" as="m" hint-placeholder-count="8">
+            <div onMouseEnter="{{ m.enter }}" onMouseLeave="{{ m.leave }}" style="position:relative;display:flex;flex-direction:column;align-items:center;z-index:{{ m.z }}">
+              <sc-if value="{{ m.pop }}" hint-placeholder-val="{{ false }}">
+                <div style="position:absolute;top:{{ m.popT }};bottom:{{ m.popB }};left:{{ m.popL }};right:{{ m.popR }};transform:translateX({{ m.popTx }});--tx:{{ m.popTx }};width:280px;background:#f4f3ef;color:#0b0b0a;border:2px solid #0b0b0a;box-shadow:8px 8px 0 {{ m.tint }};pointer-events:none;animation:cs-pop .22s cubic-bezier(.3,1.5,.5,1)">
+                  <div style="position:relative;height:220px;border-bottom:2px solid #0b0b0a;overflow:hidden;background:#0b0b0a">
+                    <div style="position:absolute;inset:0;background-image:url({{ m.photo }});background-size:cover;background-position:center"></div>
+                    <span style="position:absolute;left:10px;bottom:10px;padding:5px 8px;background:#0b0b0a;color:#f4f3ef;font:600 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">{{ m.status }}</span>
+                  </div>
+                  <div style="padding:14px 16px 16px;display:flex;flex-direction:column;gap:10px">
+                    <span style="font-weight:900;font-stretch:125%;font-size:24px;line-height:.95;text-transform:uppercase;letter-spacing:-.01em">{{ m.name }}</span>
+                    <p style="margin:0;font:500 14px/1.45 'Archivo',sans-serif;text-wrap:pretty">{{ m.bio }}</p>
+                    <div style="display:flex;flex-wrap:wrap;gap:6px">
+                      <sc-for list="{{ m.svcList }}" as="sv" hint-placeholder-count="2">
+                        <span style="padding:5px 8px;background:{{ sv.tint }};border:2px solid #0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ sv.name }}</span>
+                      </sc-for>
+                    </div>
+                  </div>
+                </div>
+              </sc-if>
+              <blocky-dude name="{{ m.name }}" scale="4.4"></blocky-dude>
+              <div style="align-self:stretch;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 0 22px;border-top:2px solid #f4f3ef">
+                <span style="font-weight:900;font-stretch:100%;font-size:clamp(14px,1.8vw,22px);text-transform:uppercase;letter-spacing:-.01em;max-width:100%;text-align:center;overflow-wrap:anywhere">{{ m.name }}</span>
+                <div style="display:flex;gap:4px">
+                  <sc-for list="{{ m.teamDots }}" as="t" hint-placeholder-count="2">
+                    <span style="width:9px;height:9px;background:{{ t }}"></span>
+                  </sc-for>
+                </div>
+                <span style="font:600 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882;white-space:nowrap">{{ m.status }}</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ cartOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeCart }}" style="position:fixed;inset:0;z-index:80;background:rgba(11,11,10,.72)"></div>
+    <aside style="position:fixed;top:0;right:0;bottom:0;z-index:81;width:min(460px,100%);display:flex;flex-direction:column;background:#f4f3ef;color:#0b0b0a;border-left:2px solid #0b0b0a;box-shadow:-10px 0 0 oklch(0.8 0.17 95);animation:cs-slide .28s cubic-bezier(.2,.9,.3,1)">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 22px;border-bottom:2px solid #0b0b0a">
+        <span style="font-weight:900;font-stretch:125%;font-size:30px;line-height:.9;text-transform:uppercase;letter-spacing:-.02em">{{ cartTitle }}</span>
+        <button onClick="{{ closeCart }}" style="cursor:pointer;width:40px;height:40px;background:#0b0b0a;color:#f4f3ef;border:0;font:700 18px/1 'JetBrains Mono',monospace" style-hover="background:oklch(0.62 0.2 25)">✕</button>
+      </div>
+
+      <sc-if value="{{ stepCart }}" hint-placeholder-val="{{ true }}">
+        <sc-if value="{{ cartEmpty }}" hint-placeholder-val="{{ false }}">
+          <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:40px 24px;text-align:center">
+            <span style="font-weight:900;font-stretch:125%;font-size:26px;text-transform:uppercase">Nothing here yet</span>
+            <p style="margin:0;max-width:260px;font:400 15px/1.5 'Archivo',sans-serif;color:#55534e">Prints, builds, downloads and music from the crew are waiting in the store.</p>
+            <button onClick="{{ shopNow }}" style="cursor:pointer;padding:14px 18px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;box-shadow:5px 5px 0 oklch(0.8 0.17 95)">Browse the store →</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ cartHasItems }}" hint-placeholder-val="{{ false }}">
+          <div style="flex:1;overflow-y:auto">
+            <sc-for list="{{ cartLines }}" as="l" hint-placeholder-count="2">
+              <div style="display:grid;grid-template-columns:72px minmax(0,1fr);gap:14px;padding:16px 22px;border-bottom:2px solid #0b0b0a22">
+                <div style="width:72px;height:72px;background:{{ l.tint }};border:2px solid #0b0b0a;display:flex;align-items:flex-end;padding:5px;box-sizing:border-box">
+                  <span style="font:700 9px/1.1 'JetBrains Mono',monospace;text-transform:uppercase">{{ l.catLabel }}</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                  <div style="display:flex;justify-content:space-between;gap:10px">
+                    <span style="font-weight:900;font-stretch:112%;font-size:17px;line-height:1.05;text-transform:uppercase">{{ l.name }}</span>
+                    <span style="font-weight:900;font-size:16px;white-space:nowrap">{{ l.lineTotal }}</span>
+                  </div>
+                  <span style="font:500 12px/1.3 'JetBrains Mono',monospace;color:#55534e">by {{ l.makersText }}</span>
+                  <sc-if value="{{ l.isBuild }}" hint-placeholder-val="{{ false }}">
+                    <span style="align-self:flex-start;padding:4px 6px;background:oklch(0.8 0.17 95);border:2px solid #0b0b0a;font:700 10px/1.2 'JetBrains Mono',monospace;text-transform:uppercase">20% deposit today · {{ l.deposit }}</span>
+                  </sc-if>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+                    <sc-if value="{{ l.hasQty }}" hint-placeholder-val="{{ true }}">
+                      <div style="display:flex;align-items:stretch;border:2px solid #0b0b0a">
+                        <button onClick="{{ l.dec }}" style="cursor:pointer;width:32px;height:30px;background:transparent;border:0;border-right:2px solid #0b0b0a;font:700 15px/1 'JetBrains Mono',monospace;color:#0b0b0a" style-hover="background:#0b0b0a;color:#f4f3ef">−</button>
+                        <span style="min-width:34px;display:flex;align-items:center;justify-content:center;font:700 13px/1 'JetBrains Mono',monospace">{{ l.qty }}</span>
+                        <button onClick="{{ l.inc }}" style="cursor:pointer;width:32px;height:30px;background:transparent;border:0;border-left:2px solid #0b0b0a;font:700 15px/1 'JetBrains Mono',monospace;color:#0b0b0a" style-hover="background:#0b0b0a;color:#f4f3ef">+</button>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ l.isDigital }}" hint-placeholder-val="{{ false }}">
+                      <span style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#55534e">Digital · 1 licence</span>
+                    </sc-if>
+                    <button onClick="{{ l.remove }}" style="cursor:pointer;padding:0;background:none;border:0;font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;text-decoration:underline;color:#0b0b0a" style-hover="color:oklch(0.55 0.2 25)">Remove</button>
+                  </div>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+          <div style="padding:18px 22px 22px;border-top:2px solid #0b0b0a;display:flex;flex-direction:column;gap:8px;font:500 14px/1.3 'Archivo',sans-serif">
+            <div style="display:flex;justify-content:space-between"><span>Subtotal</span><span style="font-weight:700">{{ subtotal }}</span></div>
+            <sc-if value="{{ hasBuilds }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;justify-content:space-between;color:#55534e"><span>Balance due on completion</span><span>{{ balance }}</span></div>
+            </sc-if>
+            <div style="display:flex;justify-content:space-between;color:#55534e"><span>Shipping</span><span>{{ shipping }}</span></div>
+            <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:6px;padding-top:12px;border-top:2px solid #0b0b0a"><span style="font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase">Due today</span><span style="font-weight:900;font-stretch:112%;font-size:26px">{{ dueToday }}</span></div>
+            <button onClick="{{ toDetails }}" style="cursor:pointer;margin-top:8px;padding:16px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 oklch(0.8 0.17 95);transition:transform .15s" style-hover="transform:translate(-2px,-2px)">Checkout →</button>
+          </div>
+        </sc-if>
+      </sc-if>
+
+      <sc-if value="{{ stepDetails }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1;overflow-y:auto;padding:22px;display:flex;flex-direction:column;gap:14px">
+          <span style="font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#55534e">Your details</span>
+          <input placeholder="Name" style="padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'Archivo',sans-serif;outline:none">
+          <input placeholder="Email — receipts and download links go here" style="padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'Archivo',sans-serif;outline:none">
+          <sc-if value="{{ needsShipping }}" hint-placeholder-val="{{ true }}">
+            <span style="margin-top:8px;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#55534e">Delivery address</span>
+            <input placeholder="Street address" style="padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'Archivo',sans-serif;outline:none">
+            <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+              <input placeholder="City" style="min-width:0;padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'Archivo',sans-serif;outline:none">
+              <input placeholder="Postcode" style="min-width:0;padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'Archivo',sans-serif;outline:none">
+            </div>
+          </sc-if>
+          <sc-if value="{{ hasBuilds }}" hint-placeholder-val="{{ false }}">
+            <span style="margin-top:8px;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#55534e">Build notes</span>
+            <textarea placeholder="Finish, colours, specs — the maker will call you to go through it" style="min-height:90px;padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1.4 'Archivo',sans-serif;outline:none;resize:vertical"></textarea>
+          </sc-if>
+          <span style="margin-top:8px;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#55534e">Payment</span>
+          <input placeholder="Card number" style="padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'JetBrains Mono',monospace;outline:none">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
+            <input placeholder="MM / YY" style="min-width:0;padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'JetBrains Mono',monospace;outline:none">
+            <input placeholder="CVC" style="min-width:0;padding:14px;border:2px solid #0b0b0a;background:#fff;font:500 15px/1 'JetBrains Mono',monospace;outline:none">
+          </div>
+        </div>
+        <div style="padding:18px 22px 22px;border-top:2px solid #0b0b0a;display:flex;gap:10px">
+          <button onClick="{{ toCart }}" style="cursor:pointer;padding:16px;background:transparent;color:#0b0b0a;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#0b0b0a;color:#f4f3ef">← Back</button>
+          <button onClick="{{ placeOrder }}" style="cursor:pointer;flex:1;padding:16px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 oklch(0.8 0.17 95)">Pay {{ dueToday }}</button>
+        </div>
+      </sc-if>
+
+      <sc-if value="{{ stepDone }}" hint-placeholder-val="{{ false }}">
+        <div style="flex:1;overflow-y:auto;padding:28px 22px;display:flex;flex-direction:column;gap:18px">
+          <span style="align-self:flex-start;padding:6px 9px;background:oklch(0.76 0.17 150);border:2px solid #0b0b0a;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase">Order {{ orderNo }}</span>
+          <span style="font-weight:900;font-stretch:125%;font-size:38px;line-height:.9;text-transform:uppercase;letter-spacing:-.02em">Sorted.<br>Thanks!</span>
+          <div style="display:flex;flex-direction:column;border:2px solid #0b0b0a;background:#fff">
+            <sc-for list="{{ doneLines }}" as="d" hint-placeholder-count="2">
+              <div style="display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-bottom:1px solid #0b0b0a22">
+                <span style="width:12px;height:12px;flex:none;margin-top:3px;background:{{ d.tint }};border:2px solid #0b0b0a"></span>
+                <div style="display:flex;flex-direction:column;gap:4px">
+                  <span style="font:700 14px/1.2 'Archivo',sans-serif">{{ d.name }}</span>
+                  <span style="font:500 12.5px/1.35 'Archivo',sans-serif;color:#55534e">{{ d.next }}</span>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="padding:18px 22px 22px;border-top:2px solid #0b0b0a">
+          <button onClick="{{ finishOrder }}" style="cursor:pointer;width:100%;padding:16px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">Keep browsing</button>
+        </div>
+      </sc-if>
+    </aside>
+  </sc-if>
+
+  <sc-if value="{{ isProduct }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:18px clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+        <span onClick="{{ goStore }}" style="cursor:pointer;color:#8a8882" style-hover="color:#f4f3ef">← Store</span>
+        <span style="color:#555">/</span>
+        <span onClick="{{ pd.goCat }}" style="cursor:pointer;color:{{ pd.tint }}">{{ pd.catLabel }}</span>
+        <span style="color:#555">/</span>
+        <span>{{ pd.name }}</span>
+      </div>
+      <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));border-bottom:2px solid #f4f3ef">
+        <div style="display:flex;flex-direction:column;border-right:2px solid #f4f3ef;min-width:0">
+          <div style="position:relative;min-height:clamp(340px,40vw,540px);flex:1;background:#161615">
+            <image-slot id="prod-{{ pd.id }}" shape="rect" placeholder="{{ pd.name }} — main photo"></image-slot>
+            <div style="position:absolute;inset:0;background:{{ pd.tint }};mix-blend-mode:multiply;opacity:.25;pointer-events:none"></div>
+            <span style="position:absolute;top:16px;left:16px;padding:6px 9px;background:{{ pd.tint }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;pointer-events:none">{{ pd.catLabel }}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid #f4f3ef">
+            <sc-for list="{{ pd.gallery }}" as="g" hint-placeholder-count="4">
+              <div style="position:relative;aspect-ratio:1;border-right:{{ g.bd }};background:#161615">
+                <image-slot id="{{ g.id }}" shape="rect" placeholder="{{ g.ph }}"></image-slot>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        <div style="padding:clamp(28px,4vw,52px);display:flex;flex-direction:column;gap:24px;min-width:0">
+          <div style="display:flex;flex-direction:column;gap:14px">
+            <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(36px,4.6vw,72px);line-height:.9;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">{{ pd.name }}</h1>
+            <span style="font-weight:900;font-stretch:112%;font-size:clamp(24px,2.4vw,32px)">{{ pd.price }}</span>
+            <p style="margin:0;max-width:520px;font:400 17px/1.55 'Archivo',sans-serif;color:#d6d4cd;text-wrap:pretty">{{ pd.blurb }}</p>
+          </div>
+          <div style="display:flex;flex-direction:column;border:2px solid #f4f3ef">
+            <sc-for list="{{ pd.specs }}" as="sp" hint-placeholder-count="3">
+              <div style="display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:12px 14px;border-bottom:1px solid #f4f3ef33">
+                <span style="font:600 11px/1.4 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">{{ sp.k }}</span>
+                <span style="font:500 14.5px/1.4 'Archivo',sans-serif">{{ sp.v }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+            <button onClick="{{ pd.add }}" style="cursor:pointer;padding:18px 26px;background:{{ pd.btnBg }};color:#0b0b0a;border:2px solid {{ pd.btnBg }};font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;box-shadow:6px 6px 0 {{ pd.tint }};transition:transform .15s" style-hover="transform:translate(-2px,-2px)">{{ pd.cta }}</button>
+            <span style="font:500 13px/1.4 'Archivo',sans-serif;color:#8a8882;max-width:260px;text-wrap:pretty">{{ pd.note }}</span>
+          </div>
+        </div>
+      </section>
+      <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:22px">
+        <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,48px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Made by</h2>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px">
+          <sc-for list="{{ pd.makerCards }}" as="mk" hint-placeholder-count="2">
+            <div onClick="{{ mk.go }}" style="cursor:pointer;display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;padding:14px;border:2px solid #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 {{ pd.tint }}">
+              <div style="width:96px;height:120px;background-image:url({{ mk.photo }});background-size:cover;background-position:center;border:2px solid #f4f3ef"></div>
+              <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                <span style="font-weight:900;font-stretch:112%;font-size:22px;line-height:1;text-transform:uppercase">{{ mk.name }}</span>
+                <p style="margin:0;font:400 14px/1.45 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">{{ mk.bio }}</p>
+                <span style="margin-top:auto;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:{{ pd.tint }}">Meet the crew →</span>
+              </div>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+      <sc-if value="{{ pd.hasRelated }}" hint-placeholder-val="{{ false }}">
+        <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:22px">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,48px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">More from the makers</h2>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px">
+            <sc-for list="{{ pd.related }}" as="rp" hint-placeholder-count="3">
+              <div onClick="{{ rp.view }}" style="cursor:pointer;display:flex;flex-direction:column;border:2px solid #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 {{ rp.tint }}">
+                <div style="height:8px;background:{{ rp.tint }}"></div>
+                <div style="padding:14px;display:flex;flex-direction:column;gap:8px">
+                  <span style="font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;color:{{ rp.tint }}">{{ rp.catLabel }}</span>
+                  <span style="font-weight:900;font-stretch:112%;font-size:18px;line-height:1.05;text-transform:uppercase">{{ rp.name }}</span>
+                  <span style="font-weight:700;font-size:15px">{{ rp.price }}</span>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isStore }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="padding:clamp(48px,8vw,110px) clamp(20px,4vw,48px) clamp(32px,4vw,48px);display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end;justify-content:space-between;border-bottom:2px solid #f4f3ef">
+        <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase">The<br><span style="color:#0b0b0a;-webkit-text-stroke:2px #f4f3ef">store</span></h1>
+        <div style="display:flex;flex-direction:column;gap:14px;align-items:flex-end">
+          <p style="margin:0;max-width:320px;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4;text-align:right;text-wrap:pretty">Things the crew make — printed, built to order or downloaded. Every product is credited to the people behind it.</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
+            <sc-for list="{{ storeFilters }}" as="f" hint-placeholder-count="6">
+              <span onClick="{{ f.pick }}" style="cursor:pointer;padding:9px 12px;border:2px solid {{ f.bd }};background:{{ f.bg }};color:{{ f.fg }};font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ f.label }}</span>
+            </sc-for>
+          </div>
+        </div>
+      </section>
+      <section style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:0;border-bottom:2px solid #f4f3ef">
+        <sc-for list="{{ products }}" as="p" hint-placeholder-count="6">
+          <div onClick="{{ p.view }}" style="cursor:pointer;display:flex;flex-direction:column;border-right:2px solid #f4f3ef;border-bottom:2px solid #f4f3ef;min-width:0;transition:background .2s" style-hover="background:#141413">
+            <div style="position:relative;height:240px;border-bottom:2px solid #f4f3ef;background:#161615">
+              <image-slot id="prod-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+              <div style="position:absolute;inset:0;background:{{ p.tint }};mix-blend-mode:multiply;opacity:.25;pointer-events:none"></div>
+              <span style="position:absolute;top:12px;left:12px;padding:5px 8px;background:{{ p.tint }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;pointer-events:none">{{ p.catLabel }}</span>
+            </div>
+            <div style="flex:1;padding:18px 20px 20px;display:flex;flex-direction:column;gap:14px">
+              <div style="display:flex;flex-direction:column;gap:8px">
+                <span style="font-weight:900;font-stretch:112%;font-size:22px;line-height:1;text-transform:uppercase;letter-spacing:-.01em">{{ p.name }}</span>
+                <p style="margin:0;font:400 14.5px/1.45 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">{{ p.blurb }}</p>
+              </div>
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
+                <span style="font:600 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882;white-space:nowrap">Made by</span>
+                <sc-for list="{{ p.makerList }}" as="mk" hint-placeholder-count="1">
+                  <span onClick="{{ mk.go }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">
+                    <span style="width:22px;height:22px;background-image:url({{ mk.photo }});background-size:cover;background-position:center"></span>{{ mk.name }}
+                  </span>
+                </sc-for>
+              </div>
+              <div style="margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px;border-top:2px solid #2a2a28">
+                <span style="font-weight:900;font-stretch:112%;font-size:20px;white-space:nowrap">{{ p.price }}</span>
+                <button onClick="{{ p.add }}" style="cursor:pointer;flex:none;white-space:nowrap;padding:11px 14px;background:{{ p.btnBg }};color:#0b0b0a;border:2px solid {{ p.btnBg }};font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;box-shadow:4px 4px 0 {{ p.tint }};transition:transform .15s" style-hover="transform:translate(-2px,-2px)">{{ p.cta }}</button>
+              </div>
+            </div>
+          </div>
+        </sc-for>
+      </section>
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isAbout }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="padding:clamp(48px,8vw,110px) clamp(20px,4vw,48px) clamp(40px,6vw,72px);border-bottom:2px solid #f4f3ef;display:flex;flex-wrap:wrap;gap:32px;align-items:flex-end;justify-content:space-between">
+        <h1 style="margin:0;flex:1 1 640px;min-width:0;font-weight:900;font-stretch:125%;font-size:clamp(40px,6.6vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">Not an agency.<br><span style="color:#0b0b0a;-webkit-text-stroke:2px #f4f3ef">A collective.</span></h1>
+        <p style="margin:0;max-width:340px;font:400 16px/1.55 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">The Creator Sphere is a network of independent engineers and creatives. Each of us runs our own practice — we team up when a project needs more than one set of hands.</p>
+      </section>
+
+      <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));border-bottom:2px solid #f4f3ef">
+        <div style="padding:clamp(28px,4vw,44px);border-right:2px solid #f4f3ef;display:flex;flex-direction:column;gap:14px">
+          <span style="font:600 13px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">01 — Tell us the idea</span>
+          <p style="margin:0;font:500 17px/1.5 'Archivo',sans-serif;text-wrap:pretty">Pick the services you think you need, or just describe what you want to exist. Rough sketches welcome.</p>
+        </div>
+        <div style="padding:clamp(28px,4vw,44px);border-right:2px solid #f4f3ef;display:flex;flex-direction:column;gap:14px">
+          <span style="font:600 13px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 95)">02 — We assemble a crew</span>
+          <p style="margin:0;font:500 17px/1.5 'Archivo',sans-serif;text-wrap:pretty">The right specialists for the job come together — no account managers, you talk to the people doing the work.</p>
+        </div>
+        <div style="padding:clamp(28px,4vw,44px);display:flex;flex-direction:column;gap:14px">
+          <span style="font:600 13px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 210)">03 — Built end to end</span>
+          <p style="margin:0;font:500 17px/1.5 'Archivo',sans-serif;text-wrap:pretty">Hardware, software, visuals and sound handled under one roof, so nothing gets lost between suppliers.</p>
+        </div>
+      </section>
+
+      <section style="padding:clamp(40px,6vw,72px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:24px">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">What we<br>cover</h2>
+          <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Click to see the work</span>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <sc-for list="{{ services }}" as="s" hint-placeholder-count="7">
+            <span onClick="{{ s.open }}" style="cursor:pointer;padding:12px 16px;border:2px solid {{ s.tint }};color:{{ s.tint }};font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;transition:background .2s,color .2s" style-hover="background:{{ s.tint }};color:#0b0b0a">{{ s.name }}</span>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="padding:clamp(40px,6vw,72px) clamp(20px,4vw,48px);display:flex;flex-wrap:wrap;gap:24px;align-items:center;justify-content:space-between;border-bottom:2px solid #f4f3ef">
+        <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(30px,4.4vw,56px);line-height:.92;letter-spacing:-.02em;text-transform:uppercase">Got something<br>to build?</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:14px">
+          <button onClick="{{ goCrew }}" style="cursor:pointer;padding:16px 22px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em" style-hover="background:#f4f3ef;color:#0b0b0a">Meet the crew</button>
+          <button onClick="{{ openBook }}" style="cursor:pointer;padding:16px 22px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 oklch(0.8 0.17 95);transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:8px 8px 0 oklch(0.8 0.17 95)">Book the crew →</button>
+        </div>
+      </section>
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isCat }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="position:relative;background:{{ cur.tint }};color:#0b0b0a;border-bottom:2px solid #f4f3ef;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)">
+        <div style="padding:clamp(28px,4vw,48px);display:flex;flex-direction:column;gap:28px;justify-content:space-between;min-height:520px">
+          <span onClick="{{ goHome }}" style="align-self:flex-start;cursor:pointer;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;padding:8px 10px;border:2px solid #0b0b0a" style-hover="background:#0b0b0a;color:#f4f3ef">← All services</span>
+          <div>
+            <div style="font:600 14px/1 'JetBrains Mono',monospace;margin-bottom:14px">{{ cur.num }} / 07</div>
+            <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.86;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">{{ cur.name }}</h1>
+            <p style="margin:22px 0 0;max-width:460px;font:500 18px/1.45 'Archivo',sans-serif;text-wrap:pretty">{{ cur.blurb }}</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px">
+            <button onClick="{{ openBook }}" style="cursor:pointer;padding:16px 24px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 15px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:8px 8px 0 #f4f3ef">Book {{ cur.short }} →</button>
+            <span style="font:600 12px/1.3 'JetBrains Mono',monospace;text-transform:uppercase">Replies within 48h</span>
+          </div>
+        </div>
+        <div style="position:relative;border-left:2px solid #0b0b0a;min-height:520px">
+          <image-slot id="hero-{{ cur.id }}" shape="rect" placeholder="{{ cur.ph }}" src="{{ cur.img }}" credit="{{ cur.credit }}" credit-href="{{ cur.creditHref }}"></image-slot>
+          <div style="position:absolute;inset:0;background:{{ cur.tint }};mix-blend-mode:multiply;opacity:.35;pointer-events:none"></div>
+        </div>
+      </section>
+
+      <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));border-bottom:2px solid #f4f3ef">
+        <sc-for list="{{ cur.subList }}" as="sub" hint-placeholder-count="4">
+          <div style="padding:26px clamp(20px,3vw,32px);border-right:2px solid #f4f3ef;display:flex;flex-direction:column;gap:10px">
+            <span style="font:600 12px/1 'JetBrains Mono',monospace;color:{{ cur.tint }}">{{ sub.n }}</span>
+            <span style="font-weight:800;font-stretch:112%;font-size:20px;text-transform:uppercase;letter-spacing:-.01em">{{ sub.label }}</span>
+          </div>
+        </sc-for>
+      </section>
+
+      <section style="padding:clamp(40px,6vw,80px) clamp(20px,4vw,48px)">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:24px;margin-bottom:32px">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Previous<br>work</h2>
+          <div style="display:flex;flex-direction:column;gap:10px;align-items:flex-end">
+            <span style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Filter by contributing crew</span>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end">
+              <sc-for list="{{ filters }}" as="f" hint-placeholder-count="5">
+                <button onClick="{{ f.pick }}" style="cursor:pointer;padding:8px 11px;background:{{ f.bg }};color:{{ f.fg }};border:2px solid {{ f.bd }};font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em">{{ f.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:28px">
+          <sc-for list="{{ projects }}" as="p" hint-placeholder-count="3">
+            <article style="border:2px solid #f4f3ef;background:#0b0b0a;display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s" style-hover="transform:translate(-3px,-3px);box-shadow:7px 7px 0 {{ cur.tint }}">
+              <div style="position:relative;aspect-ratio:4/3;border-bottom:2px solid #f4f3ef">
+                <image-slot id="proj-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+                <span style="position:absolute;top:12px;left:12px;padding:5px 8px;background:#0b0b0a;border:2px solid #f4f3ef;font:600 11px/1 'JetBrains Mono',monospace;pointer-events:none">{{ p.year }}</span>
+              </div>
+              <div style="padding:20px;display:flex;flex-direction:column;gap:12px;flex:1">
+                <div style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">{{ p.client }}</div>
+                <h3 style="margin:0;font-weight:800;font-stretch:112%;font-size:24px;line-height:1.05;text-transform:uppercase;letter-spacing:-.01em">{{ p.title }}</h3>
+                <p style="margin:0;font:400 14px/1.5 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">{{ p.blurb }}</p>
+                <div style="margin-top:auto;padding-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+                  <sc-for list="{{ p.tagList }}" as="t" hint-placeholder-count="2">
+                    <span style="display:flex;align-items:center;gap:6px;padding:5px 8px;background:{{ t.tint }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ t.label }}</span>
+                  </sc-for>
+                </div>
+              </div>
+            </article>
+          </sc-for>
+        </div>
+        <sc-if value="{{ noProjects }}" hint-placeholder-val="{{ false }}">
+          <p style="font:600 13px/1 'JetBrains Mono',monospace;color:#8a8882">No projects with that crew yet.</p>
+        </sc-if>
+      </section>
+
+      <section onClick="{{ openNext }}" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:36px clamp(20px,4vw,48px);border-top:2px solid #f4f3ef;background:#0b0b0a" style-hover="background:#161614">
+        <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Next service</span>
+        <span style="font-weight:900;font-stretch:125%;font-size:clamp(26px,4vw,52px);text-transform:uppercase;letter-spacing:-.02em;color:{{ next.tint }}">{{ next.name }} →</span>
+      </section>
+    </main>
+  </sc-if>
+
+  <footer style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding:28px clamp(20px,4vw,48px);border-top:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">
+    <span>© 2026 Creator Sphere Collective</span>
+    <span>hello@creatorsphere.co</span>
+  </footer>
+
+  <sc-if value="{{ bookOpen }}" hint-placeholder-val="{{ false }}">
+    <div onClick="{{ closeBook }}" style="position:fixed;inset:0;z-index:50;background:rgba(11,11,10,.82);display:flex;align-items:center;justify-content:center;padding:20px">
+      <div onClick="{{ stop }}" style="width:min(560px,100%);background:#f4f3ef;color:#0b0b0a;border:2px solid #0b0b0a;box-shadow:10px 10px 0 {{ bookTint }}">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:2px solid #0b0b0a;background:{{ bookTint }}">
+          <span style="font-weight:900;font-stretch:125%;font-size:26px;text-transform:uppercase;letter-spacing:-.01em">Book the crew</span>
+          <span onClick="{{ closeBook }}" style="cursor:pointer;font:700 20px/1 'JetBrains Mono',monospace">✕</span>
+        </div>
+        <div style="background:#0b0b0a;border-bottom:2px solid #0b0b0a;padding:6px 10px 10px;display:flex;justify-content:space-between">
+          <sc-for list="{{ modalCrew }}" as="m" hint-placeholder-count="6">
+            <div style="display:flex;flex-direction:column;align-items:center;gap:2px;transform:{{ m.lift }};transition:transform .25s">
+              <div style="filter:{{ m.fx }};opacity:{{ m.op }};transition:filter .25s,opacity .25s">
+                <blocky-dude name="{{ m.name }}" scale="2" react="{{ m.react }}"></blocky-dude>
+              </div>
+              <span style="padding:3px 5px;border-bottom:3px solid {{ m.ring }};font:700 10px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:{{ m.ink }};transition:color .2s,border-color .2s">{{ m.name }}</span>
+            </div>
+          </sc-for>
+        </div>
+        <sc-if value="{{ notSent }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:22px;display:flex;flex-direction:column;gap:16px">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+              <input placeholder="Name" style="padding:12px;border:2px solid #0b0b0a;background:#fff;font-size:15px;border-radius:0">
+              <input placeholder="Email" style="padding:12px;border:2px solid #0b0b0a;background:#fff;font-size:15px;border-radius:0">
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <span style="font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">Which crews?</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <sc-for list="{{ bookChips }}" as="c" hint-placeholder-count="6">
+                  <button onClick="{{ c.toggle }}" onMouseEnter="{{ c.enter }}" onMouseLeave="{{ c.leave }}" style="cursor:pointer;padding:8px 10px;background:{{ c.bg }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ c.label }}</button>
+                </sc-for>
+              </div>
+              <sc-if value="{{ hasTeams }}" hint-placeholder-val="{{ false }}">
+                <div style="display:flex;flex-direction:column;border:2px solid #0b0b0a;background:#fff">
+                  <sc-for list="{{ bookTeams }}" as="t" hint-placeholder-count="1">
+                    <div style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-bottom:1px solid #0b0b0a22">
+                      <span style="width:12px;height:12px;flex:none;background:{{ t.tint }};border:2px solid #0b0b0a"></span>
+                      <span style="width:96px;flex:none;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ t.label }}</span>
+                      <span style="font:600 15px/1.3 'Archivo',sans-serif">{{ t.memberList }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+            <textarea placeholder="Tell us what you're building…" rows="4" style="padding:12px;border:2px solid #0b0b0a;background:#fff;font-size:15px;resize:vertical;border-radius:0"></textarea>
+            <button onClick="{{ send }}" style="cursor:pointer;padding:15px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em" style-hover="background:#2a2a27">Send request →</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ sent }}" hint-placeholder-val="{{ false }}">
+          <div style="padding:40px 22px;display:flex;flex-direction:column;gap:10px;align-items:flex-start">
+            <span style="font-family:'Bungee Outline',sans-serif;font-size:48px;line-height:1">GOT IT!</span>
+            <p style="margin:0;font:500 16px/1.45 'Archivo',sans-serif">We'll get back to you within 48 hours.</p>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;layout&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;rows&quot;,&quot;columns&quot;],&quot;default&quot;:&quot;rows&quot;,&quot;tsType&quot;:&quot;'rows'|'columns'&quot;,&quot;section&quot;:&quot;Services list&quot;},&quot;expandHeight&quot;:{&quot;editor&quot;:&quot;range&quot;,&quot;min&quot;:360,&quot;max&quot;:600,&quot;step&quot;:10,&quot;unit&quot;:&quot;px&quot;,&quot;default&quot;:440,&quot;tsType&quot;:&quot;number&quot;,&quot;section&quot;:&quot;Services list&quot;},&quot;logoShadow&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Logo&quot;},&quot;logoShadowColor&quot;:{&quot;editor&quot;:&quot;color&quot;,&quot;options&quot;:[&quot;oklch(0.76 0.17 25)&quot;,&quot;oklch(0.76 0.17 95)&quot;,&quot;oklch(0.76 0.17 210)&quot;,&quot;#f4f3ef&quot;],&quot;default&quot;:&quot;oklch(0.76 0.17 25)&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Logo&quot;}}">
+const IMGS = {"web":{"src":"https://images.unsplash.com/photo-1600132806608-231446b2e7af?auto=format&fit=crop&w=1600&q=70","credit":"Photo by Compagnons on Unsplash","href":"https://unsplash.com/@sigmund"},"elec":{"src":"https://images.unsplash.com/photo-1631376178637-392efc9e356b?auto=format&fit=crop&w=1600&q=70","credit":"Photo by Vishnu Mohanan on Unsplash","href":"https://unsplash.com/@vishnumaiea"},"cad":{"src":"https://images.unsplash.com/photo-1581092580497-e0d23cbdf1dc?auto=format&fit=crop&w=1600&q=70","credit":"Photo by ThisisEngineering on Unsplash","href":"https://unsplash.com/@thisisengineering"},"photo":{"src":"https://images.unsplash.com/photo-1471341971476-ae15ff5dd4ea?auto=format&fit=crop&w=1600&q=70","credit":"Photo by Alexander Dummer on Unsplash","href":"https://unsplash.com/@4dgraphic"},"audio":{"src":"https://images.unsplash.com/32/6Icr9fARMmTjTHqTzK8z_DSC_0123.jpg?auto=format&fit=crop&w=1600&q=70","credit":"Photo by Drew Patrick Miller on Unsplash","href":"https://unsplash.com/@drewpatrickmiller"},"eng":{"src":"https://images.unsplash.com/photo-1558494949-ef010cbdcc31?auto=format&fit=crop&w=1600&q=70","credit":"Photo by Taylor Vick on Unsplash","href":"https://unsplash.com/@tvick"},"mkt":{"src":"https://images.unsplash.com/photo-1533750349088-cd871a92f312?auto=format&fit=crop&w=1600&q=70","credit":"Photo on Unsplash","href":"https://unsplash.com"}};
+const SVC = [
+  { id:'web', num:'01', name:'App & Web Design', short:'Web', members:['Lukas','Josh','Xodosu'], hue:25, blurb:'Product design and build for apps and sites — from first wireframe to shipped code.', subs:['UX / UI','Brand systems','Front-end','Prototyping'] },
+  { id:'elec', num:'02', name:'Electronics', short:'Circuits', members:['Kylian'], hue:95, blurb:'Custom PCBs, embedded firmware and hardware prototypes that actually survive the real world.', subs:['PCB design','Firmware','IoT','Prototyping'] },
+  { id:'cad', num:'03', name:'CAD', short:'CAD', members:['Lukas','Josh'], hue:150, blurb:'Precision 3D modelling, enclosures and parts ready for print, mill or mould.', subs:['Mechanical','Enclosures','3D print','Renders'] },
+  { id:'photo', num:'04', name:'Photography', short:'Photo', members:['Hotshark'], hue:210, blurb:'Product, portrait and event photography with studio lighting or on location.', subs:['Product','Portrait','Events','Retouching'] },
+  { id:'audio', num:'05', name:'Audio Gear & Production', short:'Audio', members:['Alex','Sam','Lukas'], hue:285, blurb:'We build audio equipment and produce the sound that runs through it.', subs:['Amps & pedals','Mixing','Mastering','Sound design'] },
+  { id:'eng', num:'06', name:'Systems Engineering', short:'Engineering', members:['Lukas','Kylian','Josh'], hue:340, blurb:'Complete systems, engineered end to end — hardware, firmware and software designed to work as one.', subs:['Embedded systems','Firmware & software','Integration','Test & validation'] },
+  { id:'mkt', num:'07', name:'Marketing', short:'Marketing', members:['Sam S'], hue:55, blurb:'Launch campaigns, social and brand strategy that get the things we build in front of people.', subs:['Campaigns','Social','Brand strategy','Content'] },
+].map(s => ({ ...s, img:IMGS[s.id].src, credit:IMGS[s.id].credit, creditHref:IMGS[s.id].href, tint:`oklch(0.76 0.17 ${s.hue})`, ph:`${s.name.toLowerCase()} image` }));
+
+const PROJ = {
+  web:[
+    { id:'w1', title:'Loop Transit App', client:'Loop Mobility', year:'2026', blurb:'Real-time transit app with live vehicle tracking and a hardware beacon network.', tags:['web','elec'] },
+    { id:'w2', title:'Halftone Records Store', client:'Halftone Records', year:'2025', blurb:'E-commerce site for a vinyl label, with artwork and audio previews shot in-house.', tags:['web','photo','audio'] },
+    { id:'w3', title:'Rigger Dashboard', client:'Northbeam Events', year:'2025', blurb:'Load-monitoring dashboard for stage rigging, fed by custom sensors.', tags:['web','elec','eng'] },
+  ],
+  elec:[
+    { id:'e1', title:'Pulse Wearable', client:'Pulse Labs', year:'2026', blurb:'Low-power biometric band — PCB, firmware and a machined housing.', tags:['elec','cad','web'] },
+    { id:'e2', title:'Fuzz 76 Pedal', client:'In-house', year:'2025', blurb:'Boutique fuzz pedal: circuit, enclosure and launch shoot.', tags:['elec','audio','cad','photo'] },
+    { id:'e3', title:'Greenhouse Sensor Mesh', client:'Verdant Co.', year:'2024', blurb:'Wireless sensor grid across a 2-acre site with a web control panel.', tags:['elec','web','eng'] },
+  ],
+  cad:[
+    { id:'c1', title:'Modular Speaker Cab', client:'Oxide Audio', year:'2026', blurb:'Parametric cabinet system with tuned ports and flat-pack assembly.', tags:['cad','audio'] },
+    { id:'c2', title:'Drone Camera Gimbal', client:'Skyline Film', year:'2025', blurb:'Lightweight 3-axis gimbal, printed and field-tested on shoots.', tags:['cad','elec','photo'] },
+    { id:'c3', title:'Test Rig Fixtures', client:'Pulse Labs', year:'2024', blurb:'Pogo-pin test fixtures and jigs for a production line, modelled to machining spec.', tags:['cad','eng','elec'] },
+  ],
+  photo:[
+    { id:'p1', title:'Fuzz 76 Launch', client:'In-house', year:'2025', blurb:'Studio product series and lifestyle set for our pedal release.', tags:['photo','audio','mkt'] },
+    { id:'p2', title:'Makers Portrait Series', client:'Forge Magazine', year:'2025', blurb:'Twelve portraits of fabricators in their workshops.', tags:['photo'] },
+    { id:'p3', title:'Build Diary', client:'Northbeam Events', year:'2024', blurb:'Six-month documentary shoot of a control-system build, plus a microsite.', tags:['photo','eng','web'] },
+  ],
+  audio:[
+    { id:'a1', title:'Stereo Speaker Amplifier', client:'In-house', year:'2026', blurb:'Hand-built stereo power amp — schematic to enclosure to listening tests.', tags:['audio','elec','cad'] },
+    { id:'a2', title:'Night Signals EP', client:'Mira Kade', year:'2025', blurb:'Production, mix and master for a five-track electronic EP.', tags:['audio'] },
+    { id:'a3', title:'Echo Room Installation', client:'Tide Gallery', year:'2024', blurb:'Spatial audio room with 32 custom speakers, networked DSP and a control app.', tags:['audio','eng','elec'] },
+  ],
+  eng:[
+    { id:'g1', title:'Stage Control System', client:'Northbeam Events', year:'2026', blurb:'Custom lighting and effects controller — hardware, firmware and a live operator app.', tags:['eng','elec','web'] },
+    { id:'g2', title:'Fleet Telemetry Platform', client:'Loop Mobility', year:'2025', blurb:'Vehicle trackers, OTA firmware and a cloud backend feeding a real-time dashboard.', tags:['eng','elec','web','cad'] },
+    { id:'g3', title:'Automated Test Station', client:'Pulse Labs', year:'2024', blurb:'End-of-line test rig with custom fixtures, test firmware and reporting software.', tags:['eng','elec','cad'] },
+  ],
+  mkt:[
+    { id:'m1', title:'Fuzz 76 Launch Campaign', client:'In-house', year:'2025', blurb:'Teaser drops, creator seeding and a launch-day push for our pedal.', tags:['mkt','photo','audio'] },
+    { id:'m2', title:'Loop Rollout', client:'Loop Mobility', year:'2026', blurb:'City-by-city app launch with street posters and paid social.', tags:['mkt','web'] },
+    { id:'m3', title:'Northbeam Season Tour', client:'Northbeam Events', year:'2026', blurb:'Ticketing campaign and on-site content for a festival season.', tags:['mkt','eng','photo'] },
+  ],
+};
+
+const CREW = [
+  { name:'Lukas', status:'Cola break', photo:'assets/crew/lukas.png', bio:'Designer-engineer working across web, CAD, audio and systems. Runs on cola and deadlines.' }, { name:'Josh', status:'Doomscrolling', photo:'assets/crew/josh.png', bio:'Independent product designer and CAD modeller — makes sure the parts fit and the pixels line up.' }, { name:'Sam', status:'Jamming', photo:'assets/crew/sam.png', bio:'Session guitarist and audio engineer, bringing a musician\'s ear to every project.' },
+  { name:'Kylian', status:'Soldering', photo:'assets/crew/kylian.png', bio:'Experienced electronics engineer — PCBs, firmware and anything that needs a soldering iron.' }, { name:'Hotshark', status:'Shooting everyone', photo:'assets/crew/hotshark.png', bio:'Photographer shooting product, portrait and events, in the studio or on location.' }, { name:'Alex', status:'Sax solo', photo:'assets/crew/alex.png', bio:'Independent producer and saxophonist who records, mixes and masters.' }, { name:'Xodosu', status:'Nets practice', photo:'assets/crew/xodosu.png', bio:'App and web developer who ships fast and debugs faster.' }, { name:'Sam S', status:'On a call', photo:'assets/crew/sams.png', bio:'Experienced marketer — campaigns, social and getting work in front of the right people.' },
+];
+const CATS = { print:{ label:'3D printed', hue:150, cta:'Add to cart' }, build:{ label:'Built to order', hue:95, cta:'Order build' }, soft:{ label:'Software', hue:25, cta:'Download' }, music:{ label:'Music', hue:285, cta:'Buy' }, photo:{ label:'Photography', hue:210, cta:'Add to cart' } };
+const PRODUCTS = [
+  { id:'guitar', cat:'build', name:'Sphere S-1 Guitar', price:'From £1,450', makers:['Lukas'], blurb:'Custom electric built to your spec — body, pickups and wiring chosen with you, hand-built and set up.' },
+  { id:'fx', cat:'build', name:'Custom Guitar FX', price:'From £120', makers:['Kylian'], blurb:'Send us a circuit or describe the sound you\'re chasing — we\'ll design, build and box the pedal to make it real.' },
+  { id:'amp', cat:'build', name:'Stereo Speaker Amplifier', price:'From £450', makers:['Kylian'], blurb:'Hand-built stereo power amp for bookshelf and studio speakers, finished in your choice of enclosure.' },
+  { id:'keys', cat:'build', name:'Bathtub Keyboard', price:'From £220', makers:['Kylian'], blurb:'Custom mechanical keyboard with a deep tub-style case — layout, switches and finish built to your spec.' },
+  { id:'clock', cat:'build', name:'Chess Clock', price:'From £95', makers:['Kylian'], blurb:'Tournament-ready digital chess clock with a printed case, tactile buttons and custom time controls.' },
+  { id:'beat', cat:'soft', name:'Beatmaker', price:'£4.99', makers:['Josh'], blurb:'Pocket beat-making app — pads, sequencer and a sample library recorded in-house.' },
+  { id:'riser', cat:'print', name:'Pedal Riser', price:'£28', makers:['Lukas'], blurb:'Modular printed riser that lifts your back row of pedals. Snaps together, no screws.' },
+  { id:'stand', cat:'print', name:'Headphone Stand', price:'£24', makers:['Josh'], blurb:'Parametric stand printed in recycled PETG, sized to your headphones.' },
+  { id:'sessions', cat:'music', name:'Sphere Sessions Vol. 1', price:'£8', makers:['Sam','Alex'], blurb:'Six live-recorded tracks from the studio — guitar, sax and whatever else was lying around.' },
+  { id:'vinyl', cat:'music', name:'Sessions on Vinyl', price:'£24', makers:['Sam','Alex','Lukas'], blurb:'Vol. 1 pressed to 12" with a printed sleeve. Limited run.' },
+  { id:'drums', cat:'music', name:'Tape Drums Sample Pack', price:'£15', makers:['Alex'], blurb:'200 drum one-shots and loops, recorded through a cassette deck for extra grit.' },
+  { id:'prints', cat:'photo', name:'Makers Print Series', price:'£35', makers:['Hotshark'], blurb:'A3 giclée prints from the workshop portrait series, signed and numbered.' },
+  { id:'zine', cat:'photo', name:'After Hours Zine', price:'£14', makers:['Hotshark'], blurb:'40-page photo zine of late nights, gigs and builds in progress.' },
+  { id:'presets', cat:'photo', name:'Studio Preset Pack', price:'£18', makers:['Hotshark'], blurb:'Twelve Lightroom presets — the same grades used on our product shoots.' },
+  { id:'clips', cat:'print', name:'Cable Tamer Clips', price:'£12', makers:['Josh'], blurb:'Set of ten desk-edge clips that keep leads where you left them.' },
+  { id:'brackets', cat:'print', name:'Numberplate Shelf Brackets', price:'£18', makers:['Lukas'], blurb:'Pair of printed wall brackets that turn an old numberplate into a floating shelf. Screws included.' },
+  { id:'skate', cat:'print', name:'Skateboard Wall Hangers', price:'£16', makers:['Lukas'], blurb:'Pair of low-profile printed hooks that display your deck flat on the wall. Fits most board widths.' },
+];
+const GBP = n => '£' + n.toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
+const amountOf = p => parseFloat(p.price.replace(/[^\d.]/g, ''));
+const DIGITAL = { soft:1 };
+const isDigitalP = p => DIGITAL[p.cat] || ['sessions','drums','presets'].includes(p.id);
+class Component extends DCLogic {
+  viewProduct(id){ this.setState({ page:'product', productId:id }); window.scrollTo(0,0); }
+  productVals(){
+    const p = PRODUCTS.find(x => x.id === this.state.productId) || PRODUCTS[0], c = CATS[p.cat], tint = `oklch(0.76 0.17 ${c.hue})`;
+    const inCart = this.state.cart.some(x => x.id === p.id), digital = !!isDigitalP(p), build = p.cat === 'build';
+    const specs = build ? [['Lead time','6–10 weeks, made to your spec'],['Payment','20% deposit today, balance on completion'],['Includes','A consultation call with the maker'],['Delivery','Hand-delivered or insured courier']]
+      : digital ? [['Format', p.cat === 'soft' ? 'Instant download' : 'Digital download (WAV + MP3)'],['Licence','Single user, free updates'],['Delivery','Link emailed straight after checkout']]
+      : [['Made', p.cat === 'print' ? 'Printed to order in recycled PETG' : 'Printed and packed by hand'],['Ships','3–5 working days'],['Shipping','£4.50, free over £50']];
+    const related = PRODUCTS.filter(x => x.id !== p.id && x.makers.some(n => p.makers.includes(n))).slice(0, 4)
+      .map(x => ({ ...x, tint:`oklch(0.76 0.17 ${CATS[x.cat].hue})`, catLabel: CATS[x.cat].label, view: () => this.viewProduct(x.id) }));
+    const gallery = [2,3,4,5].map((n, i) => ({ id:`prod-${p.id}-${n}`, ph:'Photo ' + n, bd: i < 3 ? '2px solid #f4f3ef' : '0' }));
+    return { ...p, tint, catLabel: c.label, gallery, specs: specs.map(([k,v]) => ({ k, v })),
+      cta: inCart ? 'In cart ✓ — view cart' : c.cta + ' — ' + p.price, btnBg: inCart ? tint : '#f4f3ef',
+      note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
+      add: () => inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })),
+      goCat: () => this.setState({ page:'store', storeCat:p.cat }),
+      makerCards: p.makers.map(n => { const m = CREW.find(x => x.name === n) || {}; return { name:n, photo:m.photo, bio:m.bio, go: () => this.go('crew') }; }),
+      related, hasRelated: related.length > 0 };
+  }
+  cartVals(){
+    const { cart, cartOpen, step, order } = this.state;
+    const set = fn => this.setState(s => ({ cart: fn(s.cart) }));
+    const lines = cart.map(it => { const p = PRODUCTS.find(x => x.id === it.id), c = CATS[p.cat], amt = amountOf(p), digital = !!isDigitalP(p), build = p.cat === 'build';
+      return { ...p, qty: it.qty, amt, digital, build, tint:`oklch(0.76 0.17 ${c.hue})`, catLabel:c.label, makersText: p.makers.join(' & '),
+        isBuild: build, isDigital: digital, hasQty: !digital, lineTotal: (build ? 'From ' : '') + GBP(amt * it.qty), deposit: GBP(Math.round(amt * it.qty * .2)),
+        inc: () => set(cs => cs.map(x => x.id === it.id ? { ...x, qty: Math.min(9, x.qty + 1) } : x)),
+        dec: () => set(cs => it.qty <= 1 ? cs.filter(x => x.id !== it.id) : cs.map(x => x.id === it.id ? { ...x, qty: x.qty - 1 } : x)),
+        remove: () => set(cs => cs.filter(x => x.id !== it.id)) }; });
+    const sub = lines.reduce((a, l) => a + l.amt * l.qty, 0), buildTot = lines.filter(l => l.build).reduce((a, l) => a + l.amt * l.qty, 0);
+    const physical = lines.some(l => !l.digital), ship = physical ? (sub >= 50 ? 0 : 4.5) : 0;
+    const due = sub - buildTot + Math.round(buildTot * .2) + ship, count = cart.reduce((a, x) => a + x.qty, 0);
+    return {
+      cartCount: count, cartBadgeBg: count ? 'oklch(0.8 0.17 95)' : '#f4f3ef', cartOpen,
+      openCart: () => this.setState({ cartOpen:true, step: step === 'done' ? 'cart' : step }), closeCart: () => this.setState({ cartOpen:false }),
+      shopNow: () => { this.setState({ cartOpen:false }); this.go('store'); },
+      cartTitle: step === 'details' ? 'Checkout' : step === 'done' ? 'Order placed' : `Cart (${count})`,
+      stepCart: step === 'cart', stepDetails: step === 'details', stepDone: step === 'done',
+      cartEmpty: !lines.length, cartHasItems: lines.length > 0, cartLines: lines,
+      subtotal: GBP(sub), hasBuilds: buildTot > 0, balance: GBP(buildTot - Math.round(buildTot * .2)),
+      shipping: !physical ? 'Digital — free' : ship ? GBP(ship) : 'Free over £50', dueToday: GBP(due), needsShipping: physical,
+      toDetails: () => this.setState({ step:'details' }), toCart: () => this.setState({ step:'cart' }),
+      placeOrder: () => this.setState({ step:'done', cart:[], order:{ no: 'CS-' + Math.floor(1000 + Math.random() * 9000),
+        lines: lines.map(l => ({ name: (l.qty > 1 ? l.qty + ' × ' : '') + l.name, tint: l.tint,
+          next: l.build ? `${l.makersText} will be in touch within 48 hours to spec your build.` : l.digital ? 'Download link sent to your email.' : `Made by ${l.makersText} — ships in 3–5 days.` })) } }),
+      orderNo: order ? order.no : '', doneLines: order ? order.lines : [],
+      finishOrder: () => { this.setState({ cartOpen:false, step:'cart', order:null }); this.go('store'); },
+    };
+  }
+  state = { page:'home', hover:null, filter:'all', bookOpen:false, sent:false, crews:[], storeCat:'all', cart:[], cartOpen:false, step:'cart', order:null };
+  heroRef = React.createRef();
+  heroMove = (e) => { this._mx = e.clientX; this._my = e.clientY; if (this._raf) return;
+    this._raf = requestAnimationFrame(() => { this._raf = 0; const root = this.heroRef.current; if (!root) return;
+      let best = null, bd = Infinity; const all = root.querySelectorAll('blocky-dude:not([prop-only])');
+      all.forEach(d => { const b = d.getBoundingClientRect(), dist = Math.hypot(this._mx-(b.left+b.width/2), this._my-(b.top+b.height*.55)), lim = Math.max(70, b.width*.6);
+        if (dist < lim && dist/lim < bd) { bd = dist/lim; best = d; } });
+      all.forEach(d => { const on = d === best ? 'on' : 'off'; if (d.getAttribute('react') !== on) d.setAttribute('react', on); }); }); };
+  componentDidMount(){ this.startWalkers(); }
+  componentDidUpdate(){ this.startWalkers(); }
+  componentWillUnmount(){ this._walkGen = (this._walkGen||0) + 1; }
+  startWalkers(){
+    const root = this.heroRef.current;
+    if (!root || this._walkRoot === root) return;
+    this._walkRoot = root; const gen = this._walkGen = (this._walkGen||0) + 1;
+    root.querySelectorAll('blocky-dude:not([prop-only])').forEach(d => { const n = d.getAttribute('name');
+      d.setAttribute('tag-svcs', JSON.stringify(SVC.filter(s => s.members.includes(n)).map(s => [s.short, s.tint]))); d.setAttribute('tag-name', n); });
+    const scl = b => 2.3 - (b-8)*0.8/43, wait = ms => new Promise(r => setTimeout(r, ms));
+    const ROUTES = {
+      josh:     { base:[63,47], pts:[[63,47,3200],[72,36,2600],[70,39,1800],[63,47,4000]] },
+      sams:     { base:[75,10], pts:[[75,10,2400],[88,14,1600],[82,8,2200],[75,10,3000]] },
+      hotshark: { base:[50,6],  pts:[[50,6,2600],[58,14,2200],[62,9,1800],[50,6,3400]] },
+    };
+    root.querySelectorAll('[data-walk]').forEach(async el => {
+      const R = ROUTES[el.dataset.walk]; if (!R) return;
+      const [L0,B0] = R.base; let cur = 'translate(0px,0px) scale(1)';
+      await wait(Math.random()*2000);
+      for (let i = 0; this._walkGen === gen && el.isConnected; i = (i+1) % R.pts.length) {
+        const [L,B,pause] = R.pts[i], box = root.getBoundingClientRect();
+        const next = `translate(${(L-L0)/100*box.width}px,${-(B-B0)/100*box.height}px) scale(${scl(B)/scl(B0)})`;
+        if (next !== cur) { el.setAttribute('walking','on'); const dist = Math.hypot(L-L0, B-B0);
+          const a = el.animate([{transform:cur},{transform:next}], { duration: 1400 + Math.random()*1200, fill:'forwards', easing:'ease-in-out' });
+          try { await a.finished; } catch(e) { return; } el.setAttribute('walking','off'); cur = next; }
+        await wait(pause);
+      }
+    });
+  }
+  heroLeave = () => { const root = this.heroRef.current; if (root) root.querySelectorAll('blocky-dude').forEach(d => d.setAttribute('react','off')); };
+  go(page){ this.setState({ page, hover:null, filter:'all' }); window.scrollTo(0,0); }
+  openBook = () => this.setState(s => ({ bookOpen:true, sent:false, crews: s.page!=='home' ? [s.page] : [] }));
+  renderVals() {
+    const layout = this.props.layout ?? 'rows';
+    const expand = this.props.expandHeight ?? 440;
+    const logoShadow = this.props.logoShadow ?? true;
+    const { page, hover, filter } = this.state;
+    const byId = Object.fromEntries(SVC.map(s => [s.id, s]));
+    const services = SVC.map(s => {
+      const on = hover === s.id, anyOn = hover !== null;
+      return { ...s,
+        enter: () => this.setState({ hover:s.id }), open: () => this.go(s.id),
+        rowH: on ? expand : 132,
+        tintOp: on ? 1 : 0.14,
+        imgW: on ? '48%' : '14%',
+        imgFilter: on ? 'none' : 'grayscale(1) contrast(1.15) brightness(.7)',
+        overlayOp: on ? 0.2 : 0.85,
+        ink: on ? '#0b0b0a' : '#f4f3ef',
+        textMax: on ? '52%' : '86%',
+        detailOp: on ? 1 : 0, detailY: on ? 0 : 16, arrowRot: on ? 45 : 0,
+        colFlex: on ? 4 : 1,
+        colTintOp: on ? 0.35 : (anyOn ? 0.9 : 0.6),
+        colBlend: on ? 'multiply' : 'multiply',
+        colInk: on ? '#0b0b0a' : '#f4f3ef',
+        vertOp: on ? 0 : 1,
+        dotColor: on ? '#0b0b0a' : s.tint,
+        projCount: (PROJ[s.id]||[]).length,
+        projList: (PROJ[s.id]||[]).map((p,i) => ({ ...p, pos: ['20% 30%','60% 50%','90% 70%'][i%3], tagDots: p.tags.map(t => SVC.find(x=>x.id===t).tint) })),
+      };
+    });
+    const cur = byId[page] || SVC[0];
+    const idx = SVC.indexOf(cur);
+    const next = SVC[(idx + 1) % SVC.length];
+    const all = PROJ[cur.id] || [];
+    const crewIds = [...new Set(all.flatMap(p => p.tags))];
+    const filters = ['all', ...crewIds].map(id => {
+      const active = filter === id, t = id === 'all' ? '#f4f3ef' : byId[id].tint;
+      return { label: id === 'all' ? 'All' : byId[id].short, pick: () => this.setState({ filter:id }),
+        bg: active ? t : 'transparent', fg: active ? '#0b0b0a' : t, bd: t };
+    });
+    const projects = all.filter(p => filter === 'all' || p.tags.includes(filter)).map(p => ({
+      ...p, ph: `${p.title.toLowerCase()} — project shot`,
+      tagList: p.tags.map(t => ({ label: byId[t].short, tint: byId[t].tint })),
+    }));
+    const bookChips = SVC.map(s => {
+      const on = this.state.crews.includes(s.id);
+      return { label:s.short, bg: on ? s.tint : 'transparent', on, tint:s.tint, memberList:s.members.join(' · '),
+        enter: () => this.setState({ hoverTeam:s.id }), leave: () => this.setState({ hoverTeam:null }),
+        toggle: () => this.setState(st => ({ crews: on ? st.crews.filter(c => c !== s.id) : [...st.crews, s.id] })) };
+    });
+    const hoverMembers = this.state.hoverTeam ? byId[this.state.hoverTeam].members : [];
+    const pc = this.state.popCrew;
+    const crew = CREW.map(m => { const svcs = SVC.filter(s => s.members.includes(m.name)), pop = pc && pc.name === m.name, al = pop ? pc.align : 'c';
+      return { ...m, teamDots: svcs.map(s => s.tint), svcList: svcs.map(s => ({ name:s.name, tint:s.tint })), tint: svcs[0] ? svcs[0].tint : '#f4f3ef',
+        pop, z: pop ? 30 : 1, popL: al === 'r' ? 'auto' : (al === 'l' ? '0' : '50%'), popR: al === 'r' ? '0' : 'auto', popTx: al === 'c' ? '-50%' : '0', popT: pop && pc.down ? 'calc(100% - 8px)' : 'auto', popB: pop && pc.down ? 'auto' : 'calc(100% - 24px)',
+        enter: e => { const r = e.currentTarget.getBoundingClientRect(), mid = (r.left + r.right) / 2; this.setState({ popCrew:{ name:m.name, down: r.top < 540, align: mid < 160 ? 'l' : (window.innerWidth - mid < 160 ? 'r' : 'c') } }); },
+        leave: () => this.setState({ popCrew:null }) }; });
+    const picked = SVC.filter(s => this.state.crews.includes(s.id)), anyPicked = picked.length > 0;
+    const modalCrew = CREW.map(m => { const hov = hoverMembers.includes(m.name), team = picked.find(s => s.members.includes(m.name)), sel = !!team, lit = sel || hov || !anyPicked;
+      return { name:m.name, react: hov ? 'on' : 'off',
+        ink: hov ? byId[this.state.hoverTeam].tint : sel ? team.tint : '#8a8882',
+        fx: lit ? 'none' : 'grayscale(1) brightness(.45)', op: lit ? 1 : .55,
+        ring: sel ? team.tint : 'transparent', lift: sel ? 'translateY(-4px)' : 'none' }; });
+    return {
+      crew, modalCrew,
+      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isCat: !['home','crew','about','store','product'].includes(page), pd: this.productVals(),
+      goStore: () => this.go('store'), navStore: (page === 'store' || page === 'product') ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      ...this.cartVals(),
+      storeFilters: ['all', ...Object.keys(CATS)].map(id => { const on = this.state.storeCat === id, t = id === 'all' ? '#f4f3ef' : `oklch(0.76 0.17 ${CATS[id].hue})`;
+        return { label: id === 'all' ? 'All' : CATS[id].label, pick: () => this.setState({ storeCat:id }), bg: on ? t : 'transparent', fg: on ? '#0b0b0a' : t, bd: t }; }),
+      products: PRODUCTS.filter(p => this.state.storeCat === 'all' || p.cat === this.state.storeCat).map(p => { const c = CATS[p.cat], inCart = this.state.cart.some(x => x.id === p.id), tint = `oklch(0.76 0.17 ${c.hue})`;
+        return { ...p, tint, catLabel: c.label, ph: p.name, cta: inCart ? 'In cart ✓' : c.cta, btnBg: inCart ? tint : '#f4f3ef',
+          makerList: p.makers.map(n => ({ name:n, photo:(CREW.find(m => m.name === n) || {}).photo, go: e => { e.stopPropagation(); this.go('crew'); } })),
+          view: () => this.viewProduct(p.id),
+          add: e => { if (e) e.stopPropagation(); inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })); } }; }), goAbout: () => this.go('about'),
+      navAbout: page === 'about' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      heroRef: this.heroRef, heroMove: this.heroMove, heroLeave: this.heroLeave, goCrew: () => this.go('crew'),
+      navSvc: ['crew','about','store','product'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      isRows: layout === 'rows', isCols: layout === 'columns',
+      logoShadow, logoShadowColor: this.props.logoShadowColor ?? 'oklch(0.76 0.17 25)',
+      services, cur: { ...cur, subList: cur.subs.map((l, i) => ({ label:l, n:`${cur.num}.${i+1}` })) },
+      next, filters, projects, noProjects: projects.length === 0,
+      goHome: () => this.go('home'), openNext: () => this.go(next.id),
+      clearHover: () => this.setState({ hover:null }),
+      bookOpen: this.state.bookOpen, openBook: this.openBook,
+      closeBook: () => this.setState({ bookOpen:false }), stop: e => e.stopPropagation(),
+      bookTint: page === 'home' ? 'oklch(0.76 0.17 95)' : cur.tint,
+      bookChips, bookTeams: bookChips.filter(c => c.on), hasTeams: bookChips.some(c => c.on), sent: this.state.sent, notSent: !this.state.sent,
+      send: () => this.setState({ sent:true }),
+    };
+  }
+}
+</script>
+</body>
+</html>

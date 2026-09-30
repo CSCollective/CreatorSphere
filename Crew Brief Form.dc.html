@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&amp;family=Bungee+Outline&amp;family=JetBrains+Mono:wght@400;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#0b0b0a}
+a{color:oklch(0.8 0.17 95)}a:hover{color:#f4f3ef}
+input::placeholder,textarea::placeholder{color:#6f6d67}
+</style>
+</helmet>
+<div style="min-height:100vh;background:#0b0b0a;color:#f4f3ef;font-family:'Archivo',sans-serif">
+  <header style="position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px clamp(20px,4vw,48px);background:#0b0b0a;border-bottom:2px solid #f4f3ef">
+    <div style="display:flex;align-items:stretch;gap:4px;font-family:'Bungee Outline',sans-serif;line-height:.92;text-shadow:3px 3px 0 oklch(0.8 0.17 95)">
+      <span style="writing-mode:vertical-rl;transform:rotate(180deg);text-align:center;font-size:14px">THE</span>
+      <span style="display:flex;flex-direction:column;justify-content:center;font-size:20px"><span>CREATOR</span><span>SPHERE</span></span>
+    </div>
+    <div style="display:flex;align-items:center;gap:14px;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+      <span style="color:#8a8882">{{ savedLabel }}</span>
+      <a href="#send" style="padding:10px 14px;background:#f4f3ef;color:#0b0b0a;text-decoration:none;box-shadow:4px 4px 0 oklch(0.8 0.17 95)">Send →</a>
+    </div>
+  </header>
+
+  <main style="max-width:880px;margin:0 auto;padding:0 clamp(20px,4vw,48px) 80px">
+    <section style="padding:clamp(48px,8vw,96px) 0 40px;border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:22px">
+      <span style="align-self:flex-start;padding:7px 10px;background:oklch(0.8 0.17 95);color:#0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">Information pack</span>
+      <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(56px,10vw,110px);line-height:.86;letter-spacing:-.03em;text-transform:uppercase">Crew<br><span style="color:#0b0b0a;-webkit-text-stroke:2px #f4f3ef">brief</span></h1>
+      <p style="margin:0;max-width:560px;font:400 17px/1.55 'Archivo',sans-serif;color:#d6d4cd;text-wrap:pretty">We're filling the new site with real details about you, your services and your work. Answer in the same length and style as each example. Your answers save on this device as you type — hit Send at the bottom when you're done.</p>
+    </section>
+
+    <section style="padding:48px 0;border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:40px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,52px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">About you</h2><span style="font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:oklch(0.76 0.17 25)">Part 1 · every member</span></div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">01</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Display name</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Exactly how your name should appear on the site.</p>
+        <div style="display:flex;gap:12px;align-items:center;padding:12px 14px;background:#1c1c1a"><span style="flex:none;padding:5px 7px;background:oklch(0.76 0.17 25);color:#0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">E.G.</span><span style="font:500 15px/1.45 'Archivo',sans-serif">Hotshark</span></div>
+        <input value="{{ f.name.value }}" onChange="{{ f.name.set }}" placeholder="Your name" style="width:100%;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">02</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Short bio</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">One sentence, about 12–18 words. Write it about yourself as an independent professional — no "our", "we" or "freelance".</p>
+        <div style="display:flex;gap:12px;align-items:center;padding:12px 14px;background:#1c1c1a"><span style="flex:none;padding:5px 7px;background:oklch(0.76 0.17 25);color:#0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">E.G.</span><span style="font:500 15px/1.45 'Archivo',sans-serif">"Experienced electronics engineer — PCBs, firmware and anything that needs a soldering iron."</span></div>
+        <textarea value="{{ f.bio.value }}" onChange="{{ f.bio.set }}" placeholder="Your one-sentence bio" style="width:100%;min-height:96px;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.45 'Archivo',sans-serif;outline:none;resize:vertical" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+        <span style="align-self:flex-end;font:700 12px/1 'JetBrains Mono',monospace;color:{{ bioCount.color }}">{{ bioCount.label }}</span>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">03</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Status line</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">A fun 2–3 word "on a break" caption shown under your blocky character.</p>
+        <div style="display:flex;gap:12px;align-items:center;padding:12px 14px;background:#1c1c1a"><span style="flex:none;padding:5px 7px;background:oklch(0.76 0.17 25);color:#0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">E.G.</span><span style="font:500 15px/1.45 'Archivo',sans-serif">"Cola break" · "Sax solo" · "Nets practice"</span></div>
+        <input value="{{ f.status.value }}" onChange="{{ f.status.set }}" placeholder="2–3 words" style="width:100%;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">04</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Services you offer</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Tap every service you work in.</p>
+        <div style="display:flex;flex-wrap:wrap;gap:10px">
+          <sc-for list="{{ svcChips }}" as="c" hint-placeholder-count="7">
+            <button onClick="{{ c.toggle }}" style="cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 14px;background:{{ c.bg }};color:{{ c.fg }};border:2px solid {{ c.tint }};font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.03em"><span style="width:16px;height:16px;flex:none;border:2px solid {{ c.fg }};background:{{ c.box }}"></span>{{ c.label }}</button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ svcOtherOn }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ svcOtherList }}" as="o" hint-placeholder-count="1">
+            <div style="display:flex;gap:10px;align-items:stretch">
+              <input value="{{ o.value }}" onChange="{{ o.set }}" placeholder="Other service — e.g. Video" style="flex:1;min-width:0;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+              <button onClick="{{ o.remove }}" style="cursor:pointer;flex:none;width:52px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 16px/1 'JetBrains Mono',monospace" style-hover="background:#f4f3ef;color:#0b0b0a">✕</button>
+            </div>
+          </sc-for>
+          <button onClick="{{ addSvcOther }}" style="cursor:pointer;align-self:flex-start;padding:10px 14px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="border-style:solid">+ Add another service</button>
+        </div>
+        </sc-if>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">05</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Capabilities</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">For each service you picked, list 3–6 skill tags of 1–3 words, separated by commas.</p>
+        <div style="display:flex;gap:12px;align-items:center;padding:12px 14px;background:#1c1c1a"><span style="flex:none;padding:5px 7px;background:oklch(0.76 0.17 25);color:#0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">E.G.</span><span style="font:500 15px/1.45 'Archivo',sans-serif"><b>Circuits:</b> PCB design, Firmware, Prototyping, Soldering &amp; assembly</span></div>
+        <sc-if value="{{ noSvcs }}" hint-placeholder-val="{{ true }}">
+          <div style="padding:16px;border:2px dashed #55534e;font:500 14px/1.4 'JetBrains Mono',monospace;color:#8a8882">Pick your services in 04 first.</div>
+        </sc-if>
+        <sc-for list="{{ capRows }}" as="r" hint-placeholder-count="0">
+          <div style="display:grid;grid-template-columns:minmax(120px,190px) minmax(0,1fr);border:2px solid {{ r.tint }}">
+            <span style="display:flex;align-items:center;padding:12px;background:{{ r.tint }};color:#0b0b0a;font:700 12px/1.2 'JetBrains Mono',monospace;text-transform:uppercase">{{ r.label }}</span>
+            <input value="{{ r.value }}" onChange="{{ r.set }}" placeholder="Tag, tag, tag" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:0;font:500 16px/1.4 'Archivo',sans-serif;outline:none">
+          </div>
+        </sc-for>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">06</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Previous work</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Up to 3 projects.</p>
+        <div style="padding:18px;background:#f4f3ef;color:#0b0b0a;box-shadow:6px 6px 0 oklch(0.76 0.17 340);display:flex;flex-direction:column;gap:8px">
+          <span style="align-self:flex-start;padding:5px 7px;background:#0b0b0a;color:#f4f3ef;font:700 11px/1 'JetBrains Mono',monospace">EXAMPLE PROJECT</span>
+          <span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Stage Control System</span>
+          <span style="font:600 13px/1 'JetBrains Mono',monospace">Northbeam Events · 2026</span>
+          <p style="margin:0;font:500 15px/1.45 'Archivo',sans-serif">Custom lighting and effects controller — hardware, firmware and a live operator app.</p>
+          <span style="font:600 12.5px/1.4 'JetBrains Mono',monospace">Engineering, Circuits, Web — Kylian, Lukas</span>
+        </div>
+        <sc-for list="{{ projects }}" as="p" hint-placeholder-count="1">
+          <div style="display:flex;flex-direction:column;gap:12px;padding:18px;border:2px solid #f4f3ef">
+            <div style="display:flex;justify-content:space-between;align-items:center"><span style="font:700 12px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 340)">PROJECT {{ p.n }}</span><button onClick="{{ p.remove }}" style="cursor:pointer;padding:0;background:none;border:0;color:#8a8882;font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;text-decoration:underline" style-hover="color:#f4f3ef">Remove</button></div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px">
+              <input value="{{ p.title.value }}" onChange="{{ p.title.set }}" placeholder="Title · 2–4 words" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+              <input value="{{ p.client.value }}" onChange="{{ p.client.set }}" placeholder="Client" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+              <input value="{{ p.year.value }}" onChange="{{ p.year.set }}" placeholder="Year" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+            </div>
+            <textarea value="{{ p.desc.value }}" onChange="{{ p.desc.set }}" placeholder="Description · one sentence, 12–18 words" style="min-height:80px;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.45 'Archivo',sans-serif;outline:none;resize:vertical" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+            <input value="{{ p.crew.value }}" onChange="{{ p.crew.set }}" placeholder="Services involved — crew who contributed" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+          </div>
+        </sc-for>
+        <sc-if value="{{ canAddProject }}" hint-placeholder-val="{{ true }}">
+          <button onClick="{{ addProject }}" style="cursor:pointer;align-self:flex-start;padding:12px 16px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="border-style:solid">+ Add a project</button>
+        </sc-if>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">07</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Store products</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Anything you make that could be sold. Skip if none.</p>
+        <div style="padding:18px;background:#f4f3ef;color:#0b0b0a;box-shadow:6px 6px 0 oklch(0.76 0.17 95);display:flex;flex-direction:column;gap:8px">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><span style="padding:5px 7px;background:#0b0b0a;color:#f4f3ef;font:700 11px/1 'JetBrains Mono',monospace">EXAMPLE PRODUCT</span><span style="padding:4px 7px;background:oklch(0.76 0.17 95);border:2px solid #0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">BUILT TO ORDER</span></div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Fuzz 76 Pedal</span><span style="font-weight:900;font-size:20px">£149</span></div>
+          <p style="margin:0;font:500 15px/1.45 'Archivo',sans-serif">Boutique fuzz with a hand-wired circuit in a printed enclosure. Made in small batches.</p>
+          <span style="font:600 12.5px/1.5 'JetBrains Mono',monospace">Made by Kylian · Lead time: 2–3 weeks · Ships in 3–5 days</span>
+        </div>
+        <sc-for list="{{ products }}" as="p" hint-placeholder-count="0">
+          <div style="display:flex;flex-direction:column;gap:12px;padding:18px;border:2px solid #f4f3ef">
+            <div style="display:flex;justify-content:space-between;align-items:center"><span style="font:700 12px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 95)">PRODUCT {{ p.n }}</span><button onClick="{{ p.remove }}" style="cursor:pointer;padding:0;background:none;border:0;color:#8a8882;font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;text-decoration:underline" style-hover="color:#f4f3ef">Remove</button></div>
+            <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px">
+              <input value="{{ p.name.value }}" onChange="{{ p.name.set }}" placeholder="Product name" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+              <input value="{{ p.price.value }}" onChange="{{ p.price.set }}" placeholder="£ or From £" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+            </div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <sc-for list="{{ p.catChips }}" as="c" hint-placeholder-count="5">
+                <button onClick="{{ c.pick }}" style="cursor:pointer;padding:9px 11px;background:{{ c.bg }};color:{{ c.fg }};border:2px solid {{ c.tint }};font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ c.label }}</button>
+              </sc-for>
+            </div>
+            <sc-if value="{{ p.catOtherOn }}" hint-placeholder-val="{{ false }}">
+              <input value="{{ p.catOther.value }}" onChange="{{ p.catOther.set }}" placeholder="Other category — e.g. Clothing, Laser cut" style="width:100%;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+            </sc-if>
+            <textarea value="{{ p.desc.value }}" onChange="{{ p.desc.set }}" placeholder="Description · 1–2 sentences, 15–25 words" style="min-height:80px;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.45 'Archivo',sans-serif;outline:none;resize:vertical" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px">
+              <input value="{{ p.makers.value }}" onChange="{{ p.makers.set }}" placeholder="Co-makers" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+              <input value="{{ p.details.value }}" onChange="{{ p.details.set }}" placeholder="Details · lead time, format, material" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+            </div>
+          </div>
+        </sc-for>
+        <button onClick="{{ addProduct }}" style="cursor:pointer;align-self:flex-start;padding:12px 16px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="border-style:solid">+ Add a product</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:14px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">08</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Images</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Attach these to the email when you send. Original files, not screenshots. Tick what you'll include.</p>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px">
+          <sc-for list="{{ imgChecks }}" as="c" hint-placeholder-count="4">
+            <button onClick="{{ c.toggle }}" style="cursor:pointer;display:flex;gap:12px;align-items:flex-start;padding:14px;text-align:left;background:{{ c.bg }};color:{{ c.fg }};border:2px solid #f4f3ef">
+              <span style="width:18px;height:18px;flex:none;margin-top:1px;border:2px solid {{ c.fg }};display:flex;align-items:center;justify-content:center;font:700 12px/1 'JetBrains Mono',monospace">{{ c.mark }}</span>
+              <span style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:900;font-stretch:112%;font-size:16px;text-transform:uppercase">{{ c.label }}</span><span style="font:400 14px/1.45 'Archivo',sans-serif">{{ c.desc }}</span></span>
+            </button>
+          </sc-for>
+        </div>
+        <sc-if value="{{ imgOtherOn }}" hint-placeholder-val="{{ false }}">
+          <div style="display:flex;flex-direction:column;gap:10px">
+          <sc-for list="{{ imgOtherList }}" as="o" hint-placeholder-count="1">
+            <div style="display:flex;gap:10px;align-items:stretch">
+              <input value="{{ o.value }}" onChange="{{ o.set }}" placeholder="What else? e.g. Logo files" style="flex:1;min-width:0;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+              <button onClick="{{ o.remove }}" style="cursor:pointer;flex:none;width:52px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 16px/1 'JetBrains Mono',monospace" style-hover="background:#f4f3ef;color:#0b0b0a">✕</button>
+            </div>
+          </sc-for>
+          <button onClick="{{ addImgOther }}" style="cursor:pointer;align-self:flex-start;padding:10px 14px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="border-style:solid">+ Add another</button>
+        </div>
+        </sc-if>
+      </div>
+    </section>
+
+    <section style="padding:48px 0;border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:40px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap"><h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,52px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Your team</h2><span style="font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:oklch(0.76 0.17 150)">Part 2 · one answer per team</span></div>
+      <p style="margin:-20px 0 0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Agree one answer with everyone in your service team — only one of you needs to fill this in.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px">
+        <sc-for list="{{ teamChips }}" as="c" hint-placeholder-count="7">
+          <button onClick="{{ c.pick }}" style="cursor:pointer;padding:11px 13px;background:{{ c.bg }};color:{{ c.fg }};border:2px solid {{ c.tint }};font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ c.label }}</button>
+        </sc-for>
+      </div>
+      <sc-if value="{{ teamOtherOn }}" hint-placeholder-val="{{ false }}">
+        <input value="{{ f.teamOther.value }}" onChange="{{ f.teamOther.set }}" placeholder="Which service is this for?" style="width:100%;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+      </sc-if>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 150)">09</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Service description</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">One sentence, about 15–25 words.</p>
+        <div style="display:flex;gap:12px;align-items:center;padding:12px 14px;background:#1c1c1a"><span style="flex:none;padding:5px 7px;background:oklch(0.76 0.17 150);color:#0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">E.G.</span><span style="font:500 15px/1.45 'Archivo',sans-serif">"Complete systems, engineered end to end — hardware, firmware and software designed to work as one."</span></div>
+        <textarea value="{{ f.teamDesc.value }}" onChange="{{ f.teamDesc.set }}" placeholder="Your service in one sentence" style="width:100%;min-height:88px;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.45 'Archivo',sans-serif;outline:none;resize:vertical" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 150)">10</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Specialities</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Exactly 4 tags.</p>
+        <div style="display:flex;gap:12px;align-items:center;padding:12px 14px;background:#1c1c1a"><span style="flex:none;padding:5px 7px;background:oklch(0.76 0.17 150);color:#0b0b0a;font:700 11px/1 'JetBrains Mono',monospace">E.G.</span><span style="font:500 15px/1.45 'Archivo',sans-serif">Embedded systems · Firmware &amp; software · Integration · Test &amp; validation</span></div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px">
+          <sc-for list="{{ specs }}" as="s" hint-placeholder-count="4">
+            <input value="{{ s.value }}" onChange="{{ s.set }}" placeholder="{{ s.ph }}" style="min-width:0;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+          </sc-for>
+        </div>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;align-items:baseline;gap:12px"><span style="font:700 14px/1 'JetBrains Mono',monospace;color:oklch(0.76 0.17 150)">11</span><span style="font-weight:900;font-stretch:112%;font-size:22px;text-transform:uppercase">Header image</span></div>
+        <p style="margin:0;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Attach one landscape photo representing the service, at least 2000px wide. Real work beats stock photos.</p>
+      </div>
+    </section>
+
+    <section id="send" style="padding:48px 0;display:flex;flex-direction:column;gap:22px;scroll-margin-top:90px">
+      <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,52px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Send it back</h2>
+      <textarea value="{{ f.notes.value }}" onChange="{{ f.notes.set }}" placeholder="Anything else we should know?" style="width:100%;min-height:80px;box-sizing:border-box;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;font:500 16px/1.45 'Archivo',sans-serif;outline:none;resize:vertical" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+      <div style="display:flex;flex-direction:column;gap:10px;padding:18px;background:#f4f3ef;color:#0b0b0a;box-shadow:6px 6px 0 oklch(0.8 0.17 95)">
+        <span style="font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">{{ progressLabel }}</span>
+        <div style="height:10px;border:2px solid #0b0b0a"><div style="height:100%;width:{{ progressPct }};background:#0b0b0a"></div></div>
+        <p style="margin:0;font:500 14.5px/1.5 'Archivo',sans-serif">"Send by email" opens your mail app with your answers filled in — attach your images before sending. If that doesn't work, download or copy your answers and send them however suits you.</p>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:12px">
+        <a href="{{ mailHref }}" style="padding:16px 22px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;text-decoration:none;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 oklch(0.8 0.17 95)">Send by email →</a>
+        <button onClick="{{ download }}" style="cursor:pointer;padding:16px 22px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em" style-hover="background:#f4f3ef;color:#0b0b0a">Download answers</button>
+        <button onClick="{{ copy }}" style="cursor:pointer;padding:16px 22px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em" style-hover="background:#f4f3ef;color:#0b0b0a">{{ copyLabel }}</button>
+      </div>
+      <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">Sending to {{ recipientLabel }}</span>
+    </section>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;recipientEmail&quot;:{&quot;editor&quot;:&quot;text&quot;,&quot;default&quot;:&quot;&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Sending&quot;}}">
+const SVCS = [['web','App & Web',25],['circuits','Circuits',95],['cad','CAD',150],['photo','Photography',210],['audio','Audio',285],['eng','Systems Engineering',340],['mkt','Marketing',55]].map(([id,label,h]) => ({ id, label, tint:`oklch(0.76 0.17 ${h})` })).concat([{ id:'other', label:'+ Other', tint:'#f4f3ef' }]);
+const CATS = [['print','3D printed',150],['build','Built to order',95],['soft','Software',25],['music','Music',285],['photo','Photography',210]].map(([id,label,h]) => ({ id, label, tint:`oklch(0.76 0.17 ${h})` })).concat([{ id:'other', label:'+ Other', tint:'#f4f3ef' }]);
+const IMGS = [['portrait','Portrait','Head and shoulders, 4:5, at least 1000 × 1250px.'],['project','Project photos','1–3 per project, landscape, 1600px+ wide.'],['product','Product photos','1–3 per product, plain background, 1600px+ wide.'],['other','+ Other','Anything else — tell us what below.']];
+const KEY = 'cs-crew-brief-v1';
+const EMPTY = { svcOthers:[''], imgOthers:[''], a:{}, svcs:[], caps:{}, projects:[{}], products:[], imgs:{}, team:null, specs:['','','',''] };
+const words = s => (s || '').trim().split(/\s+/).filter(Boolean).length;
+
+class Component extends DCLogic {
+  state = (() => { try { return { ...EMPTY, ...JSON.parse(localStorage.getItem(KEY) || '{}'), copied:false, saved:false }; } catch(e) { return { ...EMPTY, copied:false, saved:false }; } })();
+  componentDidUpdate(){ const { copied, saved, ...d } = this.state; const j = JSON.stringify(d); if (j !== this._last) { this._last = j; try { localStorage.setItem(KEY, j); } catch(e) {} if (!saved) this.setState({ saved:true }); } }
+  fld(get, set){ return { value: get() || '', set: e => set(e.target.value) }; }
+  setA(k, v){ this.setState(s => ({ a:{ ...s.a, [k]:v } })); }
+  setList(list, i, k, v){ this.setState(s => ({ [list]: s[list].map((x, j) => j === i ? { ...x, [k]:v } : x) })); }
+
+  buildText(){
+    const s = this.state, a = s.a, L = [];
+    const svcName = id => (SVCS.find(x => x.id === id) || {}).label || id;
+    const others = s.svcs.includes('other') ? (s.svcOthers || []).map((v, i) => ({ v, i })).filter(o => o.v.trim()) : [];
+    L.push('THE CREATOR SPHERE — CREW BRIEF', '');
+    L.push('01 Name: ' + (a.name || ''), '02 Bio: ' + (a.bio || ''), '03 Status: ' + (a.status || ''));
+    L.push('04 Services: ' + s.svcs.filter(id => id !== 'other').map(svcName).concat(others.map(o => o.v + ' (other)')).join(', '), '05 Capabilities:');
+    s.svcs.filter(id => id !== 'other').forEach(id => L.push('   ' + svcName(id) + ': ' + (s.caps[id] || '')));
+    others.forEach(o => L.push('   ' + o.v + ': ' + (s.caps['other-' + o.i] || '')));
+    L.push('', '06 Previous work:');
+    s.projects.forEach((p, i) => L.push(`   ${i+1}. ${p.title || ''} — ${p.client || ''} (${p.year || ''})`, '      ' + (p.desc || ''), '      Contributors: ' + (p.crew || '')));
+    L.push('', '07 Store products:' + (s.products.length ? '' : ' none'));
+    s.products.forEach((p, i) => L.push(`   ${i+1}. ${p.name || ''} — ${p.price || ''} [${p.cat === 'other' ? 'Other: ' + (p.catOther || '') : (CATS.find(c => c.id === p.cat) || {}).label || 'no category'}]`, '      ' + (p.desc || ''), '      Co-makers: ' + (p.makers || ''), '      Details: ' + (p.details || '')));
+    L.push('', '08 Images attached: ' + (IMGS.filter(([id]) => s.imgs[id]).flatMap(x => x[0] === 'other' ? (s.imgOthers || []).filter(v => v.trim()).map(v => v + ' (other)') : [x[1]]).join(', ') || 'none'));
+    L.push('', 'TEAM: ' + (s.team ? (s.team === 'other' ? 'Other: ' + (a.teamOther || '') : svcName(s.team)) : '—'), '09 Description: ' + (a.teamDesc || ''), '10 Specialities: ' + s.specs.filter(Boolean).join(', '));
+    L.push('', 'Notes: ' + (a.notes || ''));
+    return L.join('\n');
+  }
+
+  otherList(key){
+    return (this.state[key] || ['']).map((v, i) => ({ value: v,
+      set: e => { const val = e.target.value; this.setState(st => ({ [key]: (st[key] || ['']).map((x, j) => j === i ? val : x) })); },
+      remove: () => this.setState(st => { const next = (st[key] || []).filter((_, j) => j !== i); return { [key]: next.length ? next : [''] }; }) }));
+  }
+  renderVals(){
+    const s = this.state, a = s.a;
+    const f = {}; ['name','bio','status','teamDesc','notes','svcOther','imgOther','teamOther'].forEach(k => f[k] = this.fld(() => a[k], v => this.setA(k, v)));
+    const bw = words(a.bio), ok = bw >= 12 && bw <= 18;
+    const recipient = (this.props.recipientEmail || '').trim();
+    const text = this.buildText();
+    const checks = [a.name, a.bio, a.status, s.svcs.length, s.projects.some(p => p.title), Object.values(s.imgs).some(Boolean), a.teamDesc];
+    const done = checks.filter(Boolean).length;
+    return {
+      f, savedLabel: s.saved ? 'Saved on this device ✓' : 'Autosaves as you type',
+      bioCount: { label: `${bw} words · aim for 12–18`, color: !bw ? '#8a8882' : ok ? 'oklch(0.76 0.17 150)' : 'oklch(0.8 0.17 95)' },
+      svcChips: SVCS.map(c => { const on = s.svcs.includes(c.id); return { ...c, bg: on ? c.tint : 'transparent', fg: on ? '#0b0b0a' : c.tint, box: on ? '#0b0b0a' : 'transparent',
+        toggle: () => this.setState(st => ({ svcs: on ? st.svcs.filter(x => x !== c.id) : [...st.svcs, c.id] })) }; }),
+      noSvcs: !s.svcs.length,
+      svcOtherOn: s.svcs.includes('other'), imgOtherOn: !!s.imgs.other, teamOtherOn: s.team === 'other',
+      capRows: SVCS.filter(c => c.id !== 'other' && s.svcs.includes(c.id)).map(c => ({ key:c.id, label:c.label, tint:c.tint }))
+        .concat(s.svcs.includes('other') ? (s.svcOthers || []).map((v, i) => ({ key:'other-' + i, label: v.trim() || 'Other ' + (i + 1), tint:'#f4f3ef' })) : [])
+        .map(r => ({ ...r, value: s.caps[r.key] || '', set: e => { const v = e.target.value; this.setState(st => ({ caps:{ ...st.caps, [r.key]:v } })); } })),
+      svcOtherList: this.otherList('svcOthers'), addSvcOther: () => this.setState(st => ({ svcOthers:[...(st.svcOthers || []), ''] })),
+      imgOtherList: this.otherList('imgOthers'), addImgOther: () => this.setState(st => ({ imgOthers:[...(st.imgOthers || []), ''] })),
+      projects: s.projects.map((p, i) => { const o = { n: i + 1, remove: () => this.setState(st => ({ projects: st.projects.filter((_, j) => j !== i) })) };
+        ['title','client','year','desc','crew'].forEach(k => o[k] = this.fld(() => p[k], v => this.setList('projects', i, k, v))); return o; }),
+      canAddProject: s.projects.length < 3, addProject: () => this.setState(st => ({ projects:[...st.projects, {}] })),
+      products: s.products.map((p, i) => { const o = { n: i + 1, remove: () => this.setState(st => ({ products: st.products.filter((_, j) => j !== i) })),
+          catChips: CATS.map(c => { const on = p.cat === c.id; return { ...c, bg: on ? c.tint : 'transparent', fg: on ? '#0b0b0a' : c.tint, pick: () => this.setList('products', i, 'cat', c.id) }; }),
+          catOtherOn: p.cat === 'other' };
+        ['name','price','desc','makers','details','catOther'].forEach(k => o[k] = this.fld(() => p[k], v => this.setList('products', i, k, v))); return o; }),
+      addProduct: () => this.setState(st => ({ products:[...st.products, {}] })),
+      imgChecks: IMGS.map(([id, label, desc]) => { const on = !!s.imgs[id]; return { label, desc, mark: on ? '✓' : '', bg: on ? '#f4f3ef' : 'transparent', fg: on ? '#0b0b0a' : '#f4f3ef',
+        toggle: () => this.setState(st => ({ imgs:{ ...st.imgs, [id]: !on } })) }; }),
+      teamChips: SVCS.map(c => { const on = s.team === c.id; return { ...c, bg: on ? c.tint : 'transparent', fg: on ? '#0b0b0a' : c.tint, pick: () => this.setState({ team: on ? null : c.id }) }; }),
+      specs: s.specs.map((v, i) => ({ value: v, ph: 'Speciality ' + (i + 1), set: e => { const val = e.target.value; this.setState(st => ({ specs: st.specs.map((x, j) => j === i ? val : x) })); } })),
+      progressLabel: `${done} of ${checks.length} key answers filled in`, progressPct: Math.round(done / checks.length * 100) + '%',
+      mailHref: `mailto:${recipient}?subject=${encodeURIComponent('Crew brief — ' + (a.name || 'crew member'))}&body=${encodeURIComponent(text + '\n\n(Images attached)')}`,
+      recipientLabel: recipient || 'no address set yet — add it in Tweaks',
+      download: () => { const b = new Blob([text], { type:'text/plain' }), u = URL.createObjectURL(b), l = document.createElement('a'); l.href = u; l.download = `crew-brief-${(a.name || 'answers').toLowerCase().replace(/\W+/g, '-')}.txt`; l.click(); setTimeout(() => URL.revokeObjectURL(u), 1000); },
+      copy: () => { navigator.clipboard && navigator.clipboard.writeText(text).then(() => { this.setState({ copied:true }); setTimeout(() => this.setState({ copied:false }), 2000); }); },
+      copyLabel: s.copied ? 'Copied ✓' : 'Copy answers',
+    };
+  }
+}
+</script>
+</body>
+</html>
