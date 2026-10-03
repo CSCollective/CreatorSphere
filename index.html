@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./support.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="./supabase-client.js"></script>
 </head>
 <body>
 <x-dc>
@@ -20,6 +22,18 @@ input,textarea,select,button{font-family:inherit}
 @keyframes cs-slide{from{transform:translateX(40px);opacity:0}}
 @keyframes cs-pop{from{opacity:0;transform:translateX(var(--tx,0)) translateY(10px) scale(.96)}}
 @keyframes cs-marq{from{transform:translate3d(0,0,0)}to{transform:translate3d(-25%,0,0)}}
+.cs-door{display:flex;align-items:flex-end;gap:14px;margin-bottom:-28px;cursor:pointer;outline:none;user-select:none}
+.cs-door-label{display:flex;flex-direction:column;align-items:flex-end;gap:6px;padding-bottom:28px;transition:color .25s}
+.cs-door-frame{position:relative;display:block;width:50px;height:82px;border:2px solid #f4f3ef;border-bottom:0;background:radial-gradient(120% 90% at 50% 100%,oklch(0.92 0.15 95),oklch(0.74 0.17 70));perspective:240px;transition:box-shadow .4s}
+.cs-door-sign{position:absolute;left:50%;top:-18px;transform:translateX(-50%);padding:2px 4px;background:#f4f3ef;color:#0b0b0a;font:700 8px/1 'JetBrains Mono',monospace;letter-spacing:.08em}
+.cs-door-leaf{position:absolute;inset:0;display:block;background:#0b0b0a;border-right:2px solid #f4f3ef;transform-origin:0 50%;transition:transform .55s cubic-bezier(.3,1.5,.5,1)}
+.cs-door-leaf::before,.cs-door-leaf::after{content:'';position:absolute;left:7px;right:9px;border:1.5px solid rgba(244,243,239,.4)}
+.cs-door-leaf::before{top:7px;height:26px}
+.cs-door-leaf::after{bottom:8px;height:30px}
+.cs-door-knob{position:absolute;right:5px;top:50%;width:6px;height:6px;border-radius:50%;background:oklch(0.8 0.17 95)}
+.cs-door:hover .cs-door-leaf,.cs-door:focus-visible .cs-door-leaf{transform:rotateY(-62deg)}
+.cs-door:hover .cs-door-frame,.cs-door:focus-visible .cs-door-frame{box-shadow:0 0 30px oklch(0.8 0.17 95 / .5)}
+.cs-door:hover .cs-door-label,.cs-door:focus-visible .cs-door-label{color:oklch(0.8 0.17 95)}
 </style>
 </helmet>
 
@@ -185,6 +199,9 @@ input,textarea,select,button{font-family:inherit}
                         <span style="padding:5px 8px;background:{{ sv.tint }};border:2px solid #0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ sv.name }}</span>
                       </sc-for>
                     </div>
+                    <sc-if value="{{ m.hasWork }}" hint-placeholder-val="{{ false }}">
+                      <span style="font:600 11px/1.45 'JetBrains Mono',monospace;color:#55534e">{{ m.workLine }}</span>
+                    </sc-if>
                   </div>
                 </div>
               </sc-if>
@@ -332,23 +349,38 @@ input,textarea,select,button{font-family:inherit}
       <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));border-bottom:2px solid #f4f3ef">
         <div style="display:flex;flex-direction:column;border-right:2px solid #f4f3ef;min-width:0">
           <div style="position:relative;min-height:clamp(340px,40vw,540px);flex:1;background:#161615">
-            <image-slot id="prod-{{ pd.id }}" shape="rect" placeholder="{{ pd.name }} — main photo"></image-slot>
+            <sc-if value="{{ pd.noPhoto }}" hint-placeholder-val="{{ true }}">
+              <image-slot id="prod-{{ pd.id }}" shape="rect" placeholder="{{ pd.name }} — main photo"></image-slot>
+            </sc-if>
+            <sc-if value="{{ pd.photo }}" hint-placeholder-val="{{ false }}">
+              <div role="img" aria-label="{{ pd.name }}" style="position:absolute;inset:0;background:{{ pd.photoBg }}"></div>
+            </sc-if>
             <div style="position:absolute;inset:0;background:{{ pd.tint }};mix-blend-mode:multiply;opacity:.25;pointer-events:none"></div>
             <span style="position:absolute;top:16px;left:16px;padding:6px 9px;background:{{ pd.tint }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;pointer-events:none">{{ pd.catLabel }}</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:2px solid #f4f3ef">
+          <sc-if value="{{ pd.hasGallery }}" hint-placeholder-val="{{ true }}">
+          <div style="display:grid;grid-template-columns:repeat({{ pd.galCols }},minmax(0,1fr));border-top:2px solid #f4f3ef">
             <sc-for list="{{ pd.gallery }}" as="g" hint-placeholder-count="4">
               <div style="position:relative;aspect-ratio:1;border-right:{{ g.bd }};background:#161615">
-                <image-slot id="{{ g.id }}" shape="rect" placeholder="{{ g.ph }}"></image-slot>
+                <sc-if value="{{ g.isSlot }}" hint-placeholder-val="{{ true }}">
+                  <image-slot id="{{ g.id }}" shape="rect" placeholder="{{ g.ph }}"></image-slot>
+                </sc-if>
+                <sc-if value="{{ g.isImg }}" hint-placeholder-val="{{ false }}">
+                  <div role="img" aria-label="Photo" onClick="{{ g.pick }}" style="position:absolute;inset:0;cursor:pointer;background:{{ g.bg }};opacity:{{ g.op }};transition:opacity .2s"></div>
+                </sc-if>
               </div>
             </sc-for>
           </div>
+          </sc-if>
         </div>
         <div style="padding:clamp(28px,4vw,52px);display:flex;flex-direction:column;gap:24px;min-width:0">
           <div style="display:flex;flex-direction:column;gap:14px">
             <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(36px,4.6vw,72px);line-height:.9;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">{{ pd.name }}</h1>
             <span style="font-weight:900;font-stretch:112%;font-size:clamp(24px,2.4vw,32px)">{{ pd.price }}</span>
             <p style="margin:0;max-width:520px;font:400 17px/1.55 'Archivo',sans-serif;color:#d6d4cd;text-wrap:pretty">{{ pd.blurb }}</p>
+            <sc-if value="{{ pd.hasDesc }}" hint-placeholder-val="{{ false }}">
+              <p style="margin:0;max-width:520px;font:400 15px/1.6 'Archivo',sans-serif;color:#bdbbb4;white-space:pre-line">{{ pd.description }}</p>
+            </sc-if>
           </div>
           <div style="display:flex;flex-direction:column;border:2px solid #f4f3ef">
             <sc-for list="{{ pd.specs }}" as="sp" hint-placeholder-count="3">
@@ -416,7 +448,12 @@ input,textarea,select,button{font-family:inherit}
         <sc-for list="{{ products }}" as="p" hint-placeholder-count="6">
           <div onClick="{{ p.view }}" style="cursor:pointer;display:flex;flex-direction:column;border-right:2px solid #f4f3ef;border-bottom:2px solid #f4f3ef;min-width:0;transition:background .2s" style-hover="background:#141413">
             <div style="position:relative;height:240px;border-bottom:2px solid #f4f3ef;background:#161615">
-              <image-slot id="prod-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+              <sc-if value="{{ p.noPhoto }}" hint-placeholder-val="{{ true }}">
+                <image-slot id="prod-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+              </sc-if>
+              <sc-if value="{{ p.photo }}" hint-placeholder-val="{{ false }}">
+                <div role="img" aria-label="{{ p.name }}" style="position:absolute;inset:0;background:{{ p.photoBg }}"></div>
+              </sc-if>
               <div style="position:absolute;inset:0;background:{{ p.tint }};mix-blend-mode:multiply;opacity:.25;pointer-events:none"></div>
               <span style="position:absolute;top:12px;left:12px;padding:5px 8px;background:{{ p.tint }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;pointer-events:none">{{ p.catLabel }}</span>
             </div>
@@ -535,7 +572,12 @@ input,textarea,select,button{font-family:inherit}
           <sc-for list="{{ projects }}" as="p" hint-placeholder-count="3">
             <article style="border:2px solid #f4f3ef;background:#0b0b0a;display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s" style-hover="transform:translate(-3px,-3px);box-shadow:7px 7px 0 {{ cur.tint }}">
               <div style="position:relative;aspect-ratio:4/3;border-bottom:2px solid #f4f3ef">
-                <image-slot id="proj-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+                <sc-if value="{{ p.noPhoto }}" hint-placeholder-val="{{ true }}">
+                  <image-slot id="proj-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+                </sc-if>
+                <sc-if value="{{ p.image }}" hint-placeholder-val="{{ false }}">
+                  <div role="img" aria-label="{{ p.title }}" style="position:absolute;inset:0;background:{{ p.photoBg }}"></div>
+                </sc-if>
                 <span style="position:absolute;top:12px;left:12px;padding:5px 8px;background:#0b0b0a;border:2px solid #f4f3ef;font:600 11px/1 'JetBrains Mono',monospace;pointer-events:none">{{ p.year }}</span>
               </div>
               <div style="padding:20px;display:flex;flex-direction:column;gap:12px;flex:1">
@@ -547,6 +589,14 @@ input,textarea,select,button{font-family:inherit}
                     <span style="display:flex;align-items:center;gap:6px;padding:5px 8px;background:{{ t.tint }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ t.label }}</span>
                   </sc-for>
                 </div>
+                <sc-if value="{{ p.hasCrew }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:12px;border-top:2px solid #2a2a28">
+                    <span style="margin-right:2px;font:600 10px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">By</span>
+                    <sc-for list="{{ p.crewList }}" as="k" hint-placeholder-count="2">
+                      <span onClick="{{ goCrew }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
+                    </sc-for>
+                  </div>
+                </sc-if>
               </div>
             </article>
           </sc-for>
@@ -563,9 +613,299 @@ input,textarea,select,button{font-family:inherit}
     </main>
   </sc-if>
 
-  <footer style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding:28px clamp(20px,4vw,48px);border-top:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">
+  <sc-if value="{{ isDoor }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="min-height:72vh;padding:clamp(48px,8vw,110px) clamp(20px,4vw,48px) clamp(40px,6vw,72px);display:flex;flex-direction:column;gap:36px">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+          <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase">Back<br><span style="color:#0b0b0a;-webkit-text-stroke:2px #f4f3ef">door</span></h1>
+          <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Crew only</span>
+        </div>
+        <sc-if value="{{ door.offline }}" hint-placeholder-val="{{ false }}">
+          <p style="margin:0;font:600 13px/1.5 'JetBrains Mono',monospace;color:oklch(0.8 0.17 95)">Can't reach the back office right now. Check your connection and reload.</p>
+        </sc-if>
+        <sc-if value="{{ door.stepWho }}" hint-placeholder-val="{{ true }}">
+          <div style="display:flex;flex-direction:column;gap:18px">
+            <span style="font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">Who's knocking?</span>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px">
+              <sc-for list="{{ door.people }}" as="m" hint-placeholder-count="8">
+                <button onClick="{{ m.pick }}" style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 8px 16px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 {{ m.tint }}">
+                  <blocky-dude name="{{ m.name }}" scale="2.6" style="pointer-events:none"></blocky-dude>
+                  <span style="font-weight:900;font-stretch:112%;font-size:16px;text-transform:uppercase">{{ m.name }}</span>
+                </button>
+              </sc-for>
+            </div>
+            <sc-if value="{{ door.err }}" hint-placeholder-val="{{ false }}">
+              <span style="font:600 13px/1.4 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">{{ door.err }}</span>
+            </sc-if>
+          </div>
+        </sc-if>
+        <sc-if value="{{ door.stepPin }}" hint-placeholder-val="{{ false }}">
+          <div style="width:min(440px,100%);display:flex;flex-direction:column;gap:16px;padding:22px;border:2px solid #f4f3ef;box-shadow:8px 8px 0 {{ door.tint }}">
+            <div style="display:flex;align-items:center;gap:14px">
+              <blocky-dude name="{{ door.name }}" scale="2.2" react="on"></blocky-dude>
+              <div style="display:flex;flex-direction:column;gap:10px">
+                <span style="font-weight:900;font-stretch:125%;font-size:30px;line-height:.9;text-transform:uppercase;letter-spacing:-.02em">{{ door.name }}</span>
+                <span onClick="{{ door.back }}" style="cursor:pointer;font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;text-decoration:underline;color:#8a8882" style-hover="color:#f4f3ef">← Not you?</span>
+              </div>
+            </div>
+            <span style="font:700 12px/1.4 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">{{ door.prompt }}</span>
+            <input type="password" inputMode="numeric" maxLength="6" autoComplete="off" autoFocus="{{ true }}" aria-label="PIN" value="{{ door.pin }}" onChange="{{ door.setPin }}" onKeyDown="{{ door.key }}" placeholder="••••••" style="width:100%;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:700 26px/1 'JetBrains Mono',monospace;letter-spacing:.4em;text-align:center;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+            <sc-if value="{{ door.isSet }}" hint-placeholder-val="{{ false }}">
+              <input type="password" inputMode="numeric" maxLength="6" autoComplete="off" aria-label="Repeat PIN" value="{{ door.pin2 }}" onChange="{{ door.setPin2 }}" onKeyDown="{{ door.key }}" placeholder="Again" style="width:100%;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:700 26px/1 'JetBrains Mono',monospace;letter-spacing:.4em;text-align:center;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+            </sc-if>
+            <sc-if value="{{ door.err }}" hint-placeholder-val="{{ false }}">
+              <span style="font:600 13px/1.4 'JetBrains Mono',monospace;color:oklch(0.76 0.17 25)">{{ door.err }}</span>
+            </sc-if>
+            <button onClick="{{ door.submit }}" style="cursor:pointer;padding:16px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 oklch(0.8 0.17 95);transition:transform .15s" style-hover="transform:translate(-2px,-2px)">{{ door.cta }}</button>
+          </div>
+        </sc-if>
+      </section>
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isPortal }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="background:{{ pt.tint }};color:#0b0b0a;border-bottom:2px solid #f4f3ef;padding:clamp(32px,5vw,64px) clamp(20px,4vw,48px);display:flex;flex-wrap:wrap;gap:24px;align-items:flex-end;justify-content:space-between">
+        <div style="display:flex;flex-direction:column;gap:16px;align-items:flex-start">
+          <span style="padding:7px 10px;background:#0b0b0a;color:#f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">Back office</span>
+          <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase">Hey,<br>{{ pt.name }}</h1>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:12px">
+          <button onClick="{{ goCrew }}" style="cursor:pointer;padding:14px 18px;background:transparent;color:#0b0b0a;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="background:#0b0b0a;color:#f4f3ef">See my crew card</button>
+          <button onClick="{{ pt.logout }}" style="cursor:pointer;padding:14px 18px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;box-shadow:5px 5px 0 #f4f3ef">Log out</button>
+        </div>
+      </section>
+
+      <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));border-bottom:2px solid #f4f3ef">
+        <div style="padding:clamp(28px,4vw,48px);border-right:2px solid #f4f3ef;display:flex;flex-direction:column;gap:16px;align-items:flex-start">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,44px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Picture</h2>
+          <div style="position:relative;width:min(260px,100%);aspect-ratio:4/5;border:2px solid #f4f3ef;background:#161615;overflow:hidden">
+            <sc-if value="{{ pt.hasPhoto }}" hint-placeholder-val="{{ true }}">
+              <div role="img" aria-label="Photo" style="position:absolute;inset:0;background:{{ pt.photoBg }}"></div>
+            </sc-if>
+          </div>
+          <label style="cursor:pointer;padding:12px 16px;border:2px solid #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="background:#f4f3ef;color:#0b0b0a">{{ pt.photoCta }}<input type="file" accept="image/*" onChange="{{ pt.pickPhoto }}" style="display:none"></label>
+          <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">{{ pt.photoMsg }}</span>
+        </div>
+        <div style="padding:clamp(28px,4vw,48px);display:flex;flex-direction:column;gap:14px;min-width:0">
+          <h2 style="margin:0 0 6px;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,44px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">About you</h2>
+          <span style="font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Status line</span>
+          <input value="{{ pt.status.value }}" onChange="{{ pt.status.set }}" maxLength="40" placeholder="2–3 words" style="width:100%;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 16px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+          <span style="margin-top:6px;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Description</span>
+          <textarea value="{{ pt.bio.value }}" onChange="{{ pt.bio.set }}" maxLength="300" placeholder="One sentence about you" style="width:100%;min-height:104px;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 16px/1.45 'Archivo',sans-serif;outline:none;resize:vertical" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+          <span style="align-self:flex-end;font:600 11px/1 'JetBrains Mono',monospace;color:#8a8882">{{ pt.bioCount }}</span>
+          <span style="font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Services</span>
+          <div style="display:flex;flex-wrap:wrap;gap:8px">
+            <sc-for list="{{ pt.svcChips }}" as="c" hint-placeholder-count="7">
+              <button onClick="{{ c.toggle }}" style="cursor:pointer;padding:10px 12px;background:{{ c.bg }};color:{{ c.fg }};border:2px solid {{ c.tint }};font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.03em">{{ c.label }}</button>
+            </sc-for>
+          </div>
+          <div style="margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:16px">
+            <button onClick="{{ pt.save }}" style="cursor:pointer;padding:15px 22px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 {{ pt.tint }};transition:transform .15s" style-hover="transform:translate(-2px,-2px)">Save profile</button>
+            <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">{{ pt.saveMsg }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:24px">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Previous<br>work</h2>
+          <button onClick="{{ pt.addWork }}" style="cursor:pointer;padding:14px 18px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="border-style:solid">+ Add a project</button>
+        </div>
+        <p style="margin:0;max-width:640px;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Projects show in the Previous work section of every category you tag, credited to everyone you pick. Drafts stay hidden until you publish.</p>
+        <sc-if value="{{ pt.noWorks }}" hint-placeholder-val="{{ false }}">
+          <p style="margin:0;font:600 13px/1.5 'JetBrains Mono',monospace;color:#8a8882">No projects with your name on them yet.</p>
+        </sc-if>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <sc-for list="{{ pt.works }}" as="w" hint-placeholder-count="2">
+            <div style="border:2px solid #f4f3ef;min-width:0">
+              <div onClick="{{ w.toggle }}" style="cursor:pointer;display:flex;align-items:center;gap:14px;padding:12px 16px" style-hover="background:#141413">
+                <div style="flex:none;width:60px;height:60px;border:2px solid #f4f3ef;background:{{ w.thumbBg }};background-color:#161615"></div>
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+                  <span style="font-weight:900;font-stretch:112%;font-size:19px;line-height:1.05;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ w.title }}</span>
+                  <span style="font:500 12px/1.3 'JetBrains Mono',monospace;color:#8a8882">{{ w.sub }}</span>
+                </div>
+                <span style="flex:none;padding:5px 8px;background:{{ w.badgeBg }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ w.badge }}</span>
+                <span style="flex:none;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;white-space:nowrap">{{ w.toggleLabel }}</span>
+              </div>
+              <sc-if value="{{ w.open }}" hint-placeholder-val="{{ false }}">
+              <div style="border-top:2px solid #f4f3ef;padding:clamp(16px,2.5vw,26px);display:flex;flex-direction:column;gap:26px">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:22px">
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Photo · landscape works best</span>
+                    <div style="position:relative;aspect-ratio:4/3;border:2px {{ w.photoBd }} #f4f3ef;background:#161615;overflow:hidden">
+                      <sc-if value="{{ w.hasPhoto }}" hint-placeholder-val="{{ false }}">
+                        <div role="img" aria-label="Project photo" style="position:absolute;inset:0;background:{{ w.photoBg }}"></div>
+                        <button onClick="{{ w.removePhoto }}" aria-label="Remove photo" style="position:absolute;top:6px;right:6px;width:26px;height:26px;cursor:pointer;background:#0b0b0a;color:#f4f3ef;border:0;font:700 12px/1 'JetBrains Mono',monospace">✕</button>
+                      </sc-if>
+                      <sc-if value="{{ w.noPhoto }}" hint-placeholder-val="{{ true }}">
+                        <label style="position:absolute;inset:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#8a8882" style-hover="color:#f4f3ef">+ Add photo<input type="file" accept="image/*" onChange="{{ w.pickPhoto }}" style="display:none"></label>
+                      </sc-if>
+                    </div>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Project</span>
+                    <input value="{{ w.name.value }}" onChange="{{ w.name.set }}" maxLength="60" placeholder="Title · 2–4 words" style="padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                    <div style="display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:10px">
+                      <input value="{{ w.client.value }}" onChange="{{ w.client.set }}" maxLength="60" placeholder="Client, or In-house" style="min-width:0;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                      <input value="{{ w.year.value }}" onChange="{{ w.year.set }}" inputMode="numeric" maxLength="4" placeholder="Year" style="min-width:0;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                    </div>
+                    <textarea value="{{ w.blurb.value }}" onChange="{{ w.blurb.set }}" maxLength="240" placeholder="What was it? One sentence, 12–18 words" style="min-height:88px;resize:vertical;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+                    <span style="align-self:flex-end;font:600 11px/1 'JetBrains Mono',monospace;color:#8a8882">{{ w.blurbCount }}</span>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Categories · it shows under each one you pick</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:8px">
+                    <sc-for list="{{ w.svcChips }}" as="c" hint-placeholder-count="7">
+                      <button onClick="{{ c.toggle }}" style="cursor:pointer;padding:10px 12px;background:{{ c.bg }};color:{{ c.fg }};border:2px solid {{ c.tint }};font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.03em">{{ c.label }}</button>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Who worked on it · tap everyone involved</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    <span style="padding:9px 10px;background:{{ pt.tint }};color:#0b0b0a;border:2px solid {{ pt.tint }};font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ pt.name }} ✓</span>
+                    <sc-for list="{{ w.crewChips }}" as="k" hint-placeholder-count="7">
+                      <button onClick="{{ k.toggle }}" style="cursor:pointer;padding:9px 10px;background:{{ k.bg }};color:{{ k.fg }};border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ k.name }}</button>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px;border-top:2px solid #2a2a28">
+                  <span style="margin-right:auto;font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ w.msg }}</span>
+                  <button onClick="{{ w.del }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:oklch(0.62 0.2 25);border-color:oklch(0.62 0.2 25)">{{ w.delLabel }}</button>
+                  <button onClick="{{ w.secondary.act }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">{{ w.secondary.label }}</button>
+                  <button onClick="{{ w.primary.act }}" style="cursor:pointer;padding:12px 18px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;box-shadow:4px 4px 0 {{ pt.tint }}">{{ w.primary.label }}</button>
+                </div>
+              </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);display:flex;flex-direction:column;gap:24px">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Store<br>listings</h2>
+          <button onClick="{{ pt.addListing }}" style="cursor:pointer;padding:14px 18px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="border-style:solid">+ Add a listing</button>
+        </div>
+        <p style="margin:0;max-width:640px;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Build a listing as a draft, then publish it to the store when the photos, price and credits are right.</p>
+        <sc-if value="{{ pt.noListings }}" hint-placeholder-val="{{ false }}">
+          <p style="margin:0;font:600 13px/1.5 'JetBrains Mono',monospace;color:#8a8882">Nothing in the store from you yet.</p>
+        </sc-if>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <sc-for list="{{ pt.listings }}" as="l" hint-placeholder-count="2">
+            <div style="border:2px solid #f4f3ef;min-width:0">
+              <div onClick="{{ l.toggle }}" style="cursor:pointer;display:flex;align-items:center;gap:14px;padding:12px 16px" style-hover="background:#141413">
+                <div style="flex:none;width:60px;height:60px;border:2px solid #f4f3ef;background:{{ l.thumbBg }};background-color:#161615"></div>
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+                  <span style="font-weight:900;font-stretch:112%;font-size:19px;line-height:1.05;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ l.title }}</span>
+                  <span style="font:500 12px/1.3 'JetBrains Mono',monospace;color:#8a8882">{{ l.sub }}</span>
+                </div>
+                <span style="flex:none;padding:5px 8px;background:{{ l.badgeBg }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ l.badge }}</span>
+                <span style="flex:none;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;white-space:nowrap">{{ l.toggleLabel }}</span>
+              </div>
+              <sc-if value="{{ l.open }}" hint-placeholder-val="{{ false }}">
+              <div style="border-top:2px solid #f4f3ef;padding:clamp(16px,2.5vw,26px);display:flex;flex-direction:column;gap:26px">
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Photos · up to 5 · the first is the main shot</span>
+                  <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;max-width:740px">
+                    <sc-for list="{{ l.photos }}" as="ph" hint-placeholder-count="5">
+                      <div style="position:relative;aspect-ratio:1;border:2px {{ ph.bd }} #f4f3ef;background:#161615;overflow:hidden">
+                        <sc-if value="{{ ph.has }}" hint-placeholder-val="{{ false }}">
+                          <div role="img" aria-label="Photo" style="position:absolute;inset:0;background:{{ ph.bg }}"></div>
+                          <button onClick="{{ ph.remove }}" aria-label="Remove photo" style="position:absolute;top:4px;right:4px;width:24px;height:24px;cursor:pointer;background:#0b0b0a;color:#f4f3ef;border:0;font:700 12px/1 'JetBrains Mono',monospace">✕</button>
+                        </sc-if>
+                        <sc-if value="{{ ph.canStar }}" hint-placeholder-val="{{ false }}">
+                          <button onClick="{{ ph.star }}" style="position:absolute;left:4px;bottom:4px;cursor:pointer;padding:4px 6px;background:#0b0b0a;color:#f4f3ef;border:0;font:700 9.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">Make main</button>
+                        </sc-if>
+                        <sc-if value="{{ ph.empty }}" hint-placeholder-val="{{ true }}">
+                          <label style="position:absolute;inset:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#8a8882" style-hover="color:#f4f3ef">+ Add<input type="file" accept="image/*" multiple="{{ true }}" onChange="{{ ph.pick }}" style="display:none"></label>
+                        </sc-if>
+                        <sc-if value="{{ ph.main }}" hint-placeholder-val="{{ false }}">
+                          <span style="position:absolute;left:4px;top:4px;padding:3px 5px;background:oklch(0.8 0.17 95);color:#0b0b0a;font:700 9.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;pointer-events:none">Main</span>
+                        </sc-if>
+                      </div>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Name and category</span>
+                  <input value="{{ l.name.value }}" onChange="{{ l.name.set }}" maxLength="60" placeholder="Product name" style="max-width:520px;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    <sc-for list="{{ l.catChips }}" as="c" hint-placeholder-count="5">
+                      <button onClick="{{ c.pick }}" style="cursor:pointer;padding:10px 12px;background:{{ c.bg }};color:{{ c.fg }};border:2px solid {{ c.tint }};font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ c.label }}</button>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Price</span>
+                  <div style="display:flex;flex-wrap:wrap;align-items:stretch;gap:10px">
+                    <div style="display:flex;width:170px;border:2px solid #f4f3ef"><span style="display:flex;align-items:center;padding:0 12px;background:#f4f3ef;color:#0b0b0a;font:700 16px/1 'JetBrains Mono',monospace">£</span><input value="{{ l.amount.value }}" onChange="{{ l.amount.set }}" inputMode="decimal" maxLength="9" aria-label="Price in pounds" placeholder="0.00" style="flex:1;min-width:0;padding:12px;background:#0b0b0a;color:#f4f3ef;border:0;border-radius:0;font:500 16px/1.4 'Archivo',sans-serif;outline:none"></div>
+                    <button onClick="{{ l.fromChip.toggle }}" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 12px;background:{{ l.fromChip.bg }};color:{{ l.fromChip.fg }};border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase"><span style="width:14px;height:14px;flex:none;border:2px solid {{ l.fromChip.fg }};display:flex;align-items:center;justify-content:center;font-size:10px">{{ l.fromChip.mark }}</span>{{ l.fromChip.label }}</button>
+                    <button onClick="{{ l.digitalChip.toggle }}" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:10px 12px;background:{{ l.digitalChip.bg }};color:{{ l.digitalChip.fg }};border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase"><span style="width:14px;height:14px;flex:none;border:2px solid {{ l.digitalChip.fg }};display:flex;align-items:center;justify-content:center;font-size:10px">{{ l.digitalChip.mark }}</span>{{ l.digitalChip.label }}</button>
+                  </div>
+                  <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#bdbbb4">{{ l.pricePreview }}</span>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Short description · store card and product page</span>
+                  <textarea value="{{ l.blurb.value }}" onChange="{{ l.blurb.set }}" maxLength="200" placeholder="1–2 sentences, 15–25 words" style="min-height:76px;resize:vertical;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+                  <span style="align-self:flex-end;font:600 11px/1 'JetBrains Mono',monospace;color:#8a8882">{{ l.blurbCount }}</span>
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Full description · product page only, optional</span>
+                  <textarea value="{{ l.description.value }}" onChange="{{ l.description.set }}" maxLength="1500" placeholder="Materials, sizes, what's in the box, how it's made…" style="min-height:120px;resize:vertical;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Details table · product page</span>
+                  <span style="font:500 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">{{ l.specsNote }}</span>
+                  <sc-for list="{{ l.specs }}" as="sp" hint-placeholder-count="3">
+                    <div style="display:grid;grid-template-columns:minmax(90px,180px) minmax(0,1fr) 44px;gap:8px">
+                      <input value="{{ sp.k.value }}" onChange="{{ sp.k.set }}" maxLength="30" placeholder="Label" style="min-width:0;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                      <input value="{{ sp.v.value }}" onChange="{{ sp.v.set }}" maxLength="140" placeholder="Value" style="min-width:0;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                      <button onClick="{{ sp.remove }}" aria-label="Remove row" style="cursor:pointer;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 14px/1 'JetBrains Mono',monospace" style-hover="background:#f4f3ef;color:#0b0b0a">✕</button>
+                    </div>
+                  </sc-for>
+                  <div style="display:flex;flex-wrap:wrap;gap:10px">
+                    <sc-if value="{{ l.canAddSpec }}" hint-placeholder-val="{{ true }}">
+                      <button onClick="{{ l.addSpec }}" style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="border-style:solid">+ Add a row</button>
+                    </sc-if>
+                    <sc-if value="{{ l.canReset }}" hint-placeholder-val="{{ false }}">
+                      <button onClick="{{ l.resetSpecs }}" style="cursor:pointer;padding:10px 12px;background:transparent;color:#8a8882;border:0;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;text-decoration:underline" style-hover="color:#f4f3ef">Reset to standard</button>
+                    </sc-if>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Who made it · tap everyone who worked on this</span>
+                  <div style="display:flex;flex-wrap:wrap;gap:6px">
+                    <span style="padding:9px 10px;background:{{ pt.tint }};color:#0b0b0a;border:2px solid {{ pt.tint }};font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ pt.name }} ✓</span>
+                    <sc-for list="{{ l.crewChips }}" as="k" hint-placeholder-count="7">
+                      <button onClick="{{ k.toggle }}" style="cursor:pointer;padding:9px 10px;background:{{ k.bg }};color:{{ k.fg }};border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ k.name }}</button>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px;border-top:2px solid #2a2a28">
+                  <span style="margin-right:auto;font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ l.msg }}</span>
+                  <button onClick="{{ l.del }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:oklch(0.62 0.2 25);border-color:oklch(0.62 0.2 25)">{{ l.delLabel }}</button>
+                  <button onClick="{{ l.secondary.act }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">{{ l.secondary.label }}</button>
+                  <button onClick="{{ l.primary.act }}" style="cursor:pointer;padding:12px 18px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;box-shadow:4px 4px 0 {{ pt.tint }}">{{ l.primary.label }}</button>
+                </div>
+              </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </section>
+    </main>
+  </sc-if>
+
+  <footer style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:16px;padding:28px clamp(20px,4vw,48px);border-top:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">
     <span>© 2026 Creator Sphere Collective</span>
-    <span>hello@creatorsphere.co</span>
+    <div style="display:flex;align-items:flex-end;gap:clamp(16px,3vw,40px)">
+      <span>hello@creatorsphere.co</span>
+      <div class="cs-door" role="button" tabIndex="0" aria-label="Crew back door" onClick="{{ goDoor }}" onKeyDown="{{ doorKey }}">
+        <span class="cs-door-label"><span>{{ doorLabel }}</span><span style="font-size:10px;color:#55534e">Crew only</span></span>
+        <span class="cs-door-frame"><span class="cs-door-sign">CREW</span><span class="cs-door-leaf"><span class="cs-door-knob"></span></span></span>
+      </div>
+    </div>
   </footer>
 
   <sc-if value="{{ bookOpen }}" hint-placeholder-val="{{ false }}">
@@ -700,21 +1040,249 @@ const PRODUCTS = [
   { id:'skate', cat:'print', name:'Skateboard Wall Hangers', price:'£16', makers:['Lukas'], blurb:'Pair of low-profile printed hooks that display your deck flat on the wall. Fits most board widths.' },
 ];
 const GBP = n => '£' + n.toLocaleString('en-GB', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 });
-const amountOf = p => parseFloat(p.price.replace(/[^\d.]/g, ''));
+const amountOf = p => p.amt != null ? p.amt : parseFloat(p.price.replace(/[^\d.]/g, ''));
 const DIGITAL = { soft:1 };
-const isDigitalP = p => DIGITAL[p.cat] || ['sessions','drums','presets'].includes(p.id);
+const isDigitalP = p => p.digital != null ? p.digital : (DIGITAL[p.cat] || ['sessions','drums','presets'].includes(p.id));
+const priceText = (amt, from) => (from ? 'From ' : '') + GBP(amt);
+const defaultSpecs = (cat, digital) => (cat === 'build' ? [['Lead time','6–10 weeks, made to your spec'],['Payment','20% deposit today, balance on completion'],['Includes','A consultation call with the maker'],['Delivery','Hand-delivered or insured courier']]
+  : digital ? [['Format', cat === 'soft' ? 'Instant download' : 'Digital download'],['Licence','Single user, free updates'],['Delivery','Link emailed straight after checkout']]
+  : [['Made', cat === 'print' ? 'Printed to order in recycled PETG' : 'Made and packed by hand'],['Ships','3–5 working days'],['Shipping','£4.50, free over £50']]).map(([k, v]) => ({ k, v }));
+const NEW = { msg:'', confirm:false, dirty:false, busy:false };
+const productDraft = r => { const custom = (r.specs || []).length > 0;
+  return { ...NEW, key:r.id, id:r.id, name:r.name, amount: r.price_amount == null ? '' : String(r.price_amount), from:!!r.price_from, cat:r.cat, digital:!!r.digital, blurb:r.blurb, description:r.description,
+    specs: custom ? r.specs.map(x => ({ ...x })) : [], specsCustom:custom, images:[...(r.images || [])], makers:[...(r.makers || [])], published:!!r.published }; };
+const projectDraft = r => ({ ...NEW, key:r.id, id:r.id, title:r.title, client:r.client, year:r.year, blurb:r.blurb, image:r.image || '', services:[...(r.services || [])], crew:[...(r.crew || [])], published:!!r.published });
+// The two things the crew publish from the portal; `open` is the state key holding the expanded editor.
+const KINDS = {
+  listings:{ save:'crew_save_product', del:'crew_delete_product', one:'product', open:'editing', draft:productDraft,
+    data: l => ({ name:l.name, cat:l.cat, price_amount:l.amount, price_from:l.from, digital:l.digital, blurb:l.blurb, description:l.description, specs: l.specsCustom ? l.specs : [], images:l.images, makers:l.makers }) },
+  works:{ save:'crew_save_project', del:'crew_delete_project', one:'project', open:'editingW', draft:projectDraft,
+    data: l => ({ title:l.title, client:l.client, year:l.year, blurb:l.blurb, image:l.image, services:l.services, crew:l.crew }) },
+};
+const bgOf = u => u ? `center/cover no-repeat url("${u}")` : 'none';
+const words = s => (s || '').trim().split(/\s+/).filter(Boolean).length;
+const digits = v => (v || '').replace(/\D/g, '').slice(0, 6);
+const TOKEN_KEY = 'cs-crew-session';
+const DOOR0 = { step:'who', crewId:null, hasPin:true, pin:'', pin2:'', err:'', busy:false };
+const OFFLINE = 'Couldn\'t reach the back office. Try again.';
+// Downscale to a JPEG before upload so phone photos fit the 2 MB bucket limit.
+const toJpeg = async (file, max) => {
+  let img; try { img = await createImageBitmap(file); } catch(e) { throw new Error('Couldn\'t read that image — try a JPG or PNG.'); }
+  const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas');
+  c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+  const g = c.getContext('2d'); g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+  return new Promise(r => c.toBlob(r, 'image/jpeg', .85));
+};
 class Component extends DCLogic {
-  viewProduct(id){ this.setState({ page:'product', productId:id }); window.scrollTo(0,0); }
+  // Site content lives in Supabase; the constants above are the offline fallback.
+  async loadData(){
+    const sb = window.sb; if (!sb) return this.setState({ data:'fail' });
+    const [c, cs, p, pm, j, js, jc] = await Promise.all([
+      sb.from('crew').select('id,name,status,bio,photo_url').order('sort'),
+      sb.from('crew_services').select('crew_id,service_id'),
+      sb.from('products').select('id,cat,name,price_amount,price_from,digital,blurb,description,specs,images').order('sort'),
+      sb.from('product_makers').select('product_id,crew_id'),
+      sb.from('projects').select('id,title,client,year,blurb,image').order('sort'),
+      sb.from('project_services').select('project_id,service_id'),
+      sb.from('project_crew').select('project_id,crew_id'),
+    ]);
+    if ([c, cs, p, pm, j, js, jc].some(r => r.error) || !c.data.length) return this.setState({ data:'fail' });
+    const nameOf = Object.fromEntries(c.data.map(x => [x.id, x.name]));
+    CREW.splice(0, CREW.length, ...c.data.map(x => ({ id:x.id, name:x.name, status:x.status, bio:x.bio, photo:x.photo_url || '' })));
+    SVC.forEach(s => { s.members = c.data.filter(x => cs.data.some(r => r.crew_id === x.id && r.service_id === s.id)).map(x => x.name); });
+    PRODUCTS.splice(0, PRODUCTS.length, ...p.data.filter(x => CATS[x.cat] && x.price_amount != null).map(x => ({ id:x.id, cat:x.cat, name:x.name, amt:Number(x.price_amount), price:priceText(Number(x.price_amount), x.price_from),
+      digital:!!x.digital, blurb:x.blurb, description:x.description || '', specs:x.specs || [], images:x.images || [], photo:(x.images || [])[0] || '',
+      makers: pm.data.filter(r => r.product_id === x.id).map(r => nameOf[r.crew_id]).filter(Boolean) })));
+    const projs = j.data.map(x => ({ id:x.id, title:x.title, client:x.client, year:x.year, blurb:x.blurb, image:x.image || '',
+      tags: SVC.map(s => s.id).filter(id => js.data.some(r => r.project_id === x.id && r.service_id === id)),
+      crew: c.data.filter(m => jc.data.some(r => r.project_id === x.id && r.crew_id === m.id)).map(m => m.name) }));
+    SVC.forEach(s => { PROJ[s.id] = projs.filter(x => x.tags.includes(s.id)); });
+    this.tagDudes();
+    this.setState(s => ({ data:'ok', cart: s.cart.filter(it => PRODUCTS.some(x => x.id === it.id)) }));
+  }
+  async restoreSession(){
+    let t = null; try { t = sessionStorage.getItem(TOKEN_KEY); } catch(e) {}
+    if (!t || !CREW.some(c => c.id)) return;
+    const { data } = await window.sb.rpc('crew_session', { p_token:t });
+    if (data && data.ok) { this._token = t; this.enter(data.crew_id, false); }
+    else { try { sessionStorage.removeItem(TOKEN_KEY); } catch(e) {} }
+  }
+  async rpc(fn, args){
+    const { data, error } = await window.sb.rpc(fn, { p_token:this._token, ...args });
+    if (error || !data) throw new Error(OFFLINE);
+    if (!data.ok) { if (data.error === 'session') this.logout(true); throw new Error(data.message); }
+    return data;
+  }
+  setDoor(p){ this.setState(s => ({ door:{ ...s.door, ...p } })); }
+  async pickCrew(id){
+    if (this.state.door.busy) return;
+    this.setDoor({ busy:true, err:'' });
+    const { data, error } = await window.sb.rpc('crew_has_pin', { p_crew:id });
+    if (error) return this.setDoor({ busy:false, err:OFFLINE });
+    this.setDoor({ step:'pin', crewId:id, hasPin:!!data, pin:'', pin2:'', busy:false, err:'' });
+  }
+  async submitPin(){
+    const d = this.state.door; if (d.busy) return;
+    if (!/^\d{6}$/.test(d.pin)) return this.setDoor({ err:'Your PIN is 6 digits.' });
+    if (!d.hasPin && d.pin !== d.pin2) return this.setDoor({ err:'Those two don\'t match.' });
+    this.setDoor({ busy:true, err:'' });
+    const { data, error } = await window.sb.rpc(d.hasPin ? 'crew_login' : 'crew_set_pin', { p_crew:d.crewId, p_pin:d.pin });
+    if (error || !data) return this.setDoor({ busy:false, err:OFFLINE });
+    if (!data.ok) {
+      if (data.error === 'no_pin') return this.setDoor({ busy:false, hasPin:false, pin:'', pin2:'', err:'' });
+      if (data.error === 'pin_exists') return this.setDoor({ busy:false, hasPin:true, pin:'', pin2:'', err:'A PIN is already set for this account — enter it.' });
+      return this.setDoor({ busy:false, pin:'', pin2:'', err:data.message });
+    }
+    this._token = data.token; try { sessionStorage.setItem(TOKEN_KEY, data.token); } catch(e) {}
+    this.enter(data.crew_id, true);
+  }
+  enter(crewId, nav){
+    const m = CREW.find(c => c.id === crewId); if (!m) return;
+    this.setState({ me:crewId, door:DOOR0, pfMsg:'', photoMsg:'', listings:[], works:[], editing:null, editingW:null,
+      pf:{ status:m.status, bio:m.bio, svcs:SVC.filter(s => s.members.includes(m.name)).map(s => s.id) } });
+    this.loadMine();
+    if (nav) this.go('portal');
+  }
+  // Drafts are hidden from the public tables, so the portal asks for its own copy.
+  async loadMine(){
+    try { const [a, b] = await Promise.all([this.rpc('crew_my_products', {}), this.rpc('crew_my_projects', {})]);
+      this.setState({ listings:a.products.map(productDraft), works:b.projects.map(projectDraft) }); } catch(e) {}
+  }
+  logout(expired){
+    const t = this._token; this._token = null; try { sessionStorage.removeItem(TOKEN_KEY); } catch(e) {}
+    if (t && !expired && window.sb) window.sb.rpc('crew_logout', { p_token:t }).then(() => {}, () => {});
+    this.setState({ me:null, pf:null, listings:[], works:[], door:{ ...DOOR0, err: expired ? 'Your session ended — log in again.' : '' } });
+    this.go(expired ? 'door' : 'home');
+  }
+  async saveProfile(){
+    const pf = this.state.pf; this.setState({ pfMsg:'Saving…' });
+    try { await this.rpc('crew_update_profile', { p_status:pf.status, p_bio:pf.bio, p_services:pf.svcs }); await this.loadData(); this.setState({ pfMsg:'Saved ✓ — live on the site' }); }
+    catch(e) { this.setState({ pfMsg:e.message }); }
+  }
+  async uploadPhoto(kind, file){
+    if (!/^image\//.test(file.type)) throw new Error('Pick an image file.');
+    const blob = await toJpeg(file, 1600);
+    const t = await this.rpc('crew_upload_ticket', { p_kind:kind });
+    const up = await window.sb.storage.from('media').upload(t.path, blob, { contentType:'image/jpeg' });
+    if (up.error) throw new Error('Upload failed. Try again.');
+    const r = await this.rpc('crew_commit_upload', { p_path:t.path });
+    if (kind === 'crew') await this.loadData();
+    return r.url;
+  }
+  setItem(list, key, p){ this.setState(s => ({ [list]: s[list].map(l => l.key === key ? { ...l, ...p } : l) })); }
+  async addPhotos(list, key, files){
+    const l = this.state[list].find(x => x.key === key); if (!l || l.busy) return;
+    const single = list === 'works', todo = files.slice(0, single ? 1 : 5 - l.images.length); if (!todo.length) return;
+    this.setItem(list, key, { busy:true });
+    try {
+      for (let i = 0; i < todo.length; i++) {
+        this.setItem(list, key, { msg: todo.length > 1 ? `Uploading photo ${i + 1} of ${todo.length}…` : 'Uploading…' });
+        const url = await this.uploadPhoto(single ? 'project' : 'product', todo[i]);
+        this.setState(s => ({ [list]: s[list].map(x => x.key !== key ? x : single ? { ...x, image:url, dirty:true } : { ...x, images:[...x.images, url].slice(0, 5), dirty:true }) }));
+      }
+      this.setItem(list, key, { msg:'Photo added — save to keep it.', busy:false });
+    } catch(e) { this.setItem(list, key, { msg:e.message, busy:false }); }
+  }
+  async saveItem(list, key, publish){
+    const K = KINDS[list], l = this.state[list].find(x => x.key === key); if (!l || l.busy) return;
+    this.setItem(list, key, { msg: publish && !l.published ? 'Publishing…' : 'Saving…', confirm:false, busy:true });
+    try {
+      const r = await this.rpc(K.save, { p_id:l.id, p_publish:publish, p_data:K.data(l) });
+      await this.loadData();
+      const d = { ...K.draft(r[K.one]), msg: publish ? (l.published ? 'Saved ✓ — live on the site' : 'Published ✓ — live on the site') : (l.published ? 'Unpublished — hidden from the site' : 'Draft saved ✓ — hidden until you publish') };
+      this.setState(s => ({ [K.open]: s[K.open] === key ? d.key : s[K.open], [list]: s[list].map(x => x.key === key ? d : x) }));
+    } catch(e) { this.setItem(list, key, { msg:e.message, busy:false }); }
+  }
+  async deleteItem(list, key){
+    const K = KINDS[list], l = this.state[list].find(x => x.key === key), drop = () => this.setState(s => ({ [list]: s[list].filter(x => x.key !== key) }));
+    if (!l || l.busy) return;
+    if (!l.id) return drop();
+    if (!l.confirm) return this.setItem(list, key, { confirm:true, msg:'This removes it from the site for everyone.' });
+    this.setItem(list, key, { msg:'Deleting…', busy:true });
+    try { await this.rpc(K.del, { p_id:l.id }); await this.loadData(); drop(); }
+    catch(e) { this.setItem(list, key, { msg:e.message, confirm:false, busy:false }); }
+  }
+  doorVals(){
+    const d = this.state.door, m = CREW.find(c => c.id === d.crewId) || {}, ready = this.state.data === 'ok';
+    const tintOf = n => (SVC.find(s => s.members.includes(n)) || {}).tint || '#f4f3ef';
+    return { offline: this.state.data === 'fail', stepWho: ready && d.step === 'who', stepPin: ready && d.step === 'pin', isSet: !d.hasPin,
+      people: CREW.map(c => ({ name:c.name, tint:tintOf(c.name), pick: () => this.pickCrew(c.id) })),
+      name: m.name || '', tint: tintOf(m.name), pin:d.pin, pin2:d.pin2, err:d.err,
+      prompt: d.hasPin ? 'Enter your 6-digit PIN' : 'First time through — choose a 6-digit PIN',
+      cta: d.busy ? 'Hold on…' : d.hasPin ? 'Enter →' : 'Set PIN & enter →',
+      setPin: e => this.setDoor({ pin:digits(e.target.value), err:'' }), setPin2: e => this.setDoor({ pin2:digits(e.target.value), err:'' }),
+      key: e => { if (e.key === 'Enter') this.submitPin(); }, submit: () => this.submitPin(),
+      back: () => this.setDoor({ ...DOOR0 }) };
+  }
+  portalVals(m){
+    const pf = this.state.pf; if (!m || !pf) return {};
+    const setPf = p => this.setState(s => ({ pf:{ ...s.pf, ...p }, pfMsg:'' }));
+    const onOff = (on, extra) => ({ ...extra, bg: on ? '#f4f3ef' : 'transparent', fg: on ? '#0b0b0a' : '#f4f3ef', mark: on ? '✓' : '' });
+    // Everything the listing and project editors share: open/close, status badge, crew credits, save/publish/delete.
+    const row = (list, l, crewKey) => { const openKey = KINDS[list].open, open = this.state[openKey] === l.key;
+      const set = p => this.setItem(list, l.key, { ...p, msg:'', confirm:false, dirty:true });
+      const others = l[crewKey].filter(id => id !== m.id).map(id => (CREW.find(c => c.id === id) || {}).name).filter(Boolean);
+      return { set, others, fld: k => ({ value:l[k], set: e => set({ [k]:e.target.value }) }), base:{ open, msg:l.msg,
+        badge: l.dirty ? 'Unsaved' : l.published ? 'Live' : 'Draft', badgeBg: l.dirty ? 'oklch(0.8 0.17 95)' : l.published ? 'oklch(0.76 0.17 150)' : '#8a8882',
+        toggle: () => this.setState({ [openKey]: open ? null : l.key }), toggleLabel: open ? 'Close ✕' : 'Edit →',
+        crewChips: CREW.filter(c => c.id !== m.id).map(c => { const on = l[crewKey].includes(c.id);
+          return onOff(on, { name:c.name, toggle: () => set({ [crewKey]: on ? l[crewKey].filter(x => x !== c.id) : [...l[crewKey], c.id] }) }); }),
+        del: () => this.deleteItem(list, l.key), delLabel: !l.id ? 'Discard' : l.confirm ? 'Sure? Delete' : 'Delete',
+        secondary:{ label: l.published ? 'Unpublish' : 'Save draft', act: () => this.saveItem(list, l.key, false) },
+        primary:{ label: l.published ? 'Save changes' : 'Publish →', act: () => this.saveItem(list, l.key, true) } } }; };
+    const files = (list, key) => e => { const fs = [...e.target.files]; e.target.value = ''; this.addPhotos(list, key, fs); };
+    const fresh = (list, d) => () => { const key = 'new-' + Date.now(); this.setState(s => ({ [list]:[{ ...NEW, ...d, key, id:null, published:false, dirty:true }, ...s[list]], [KINDS[list].open]:key })); };
+    return { name:m.name, tint:(SVC.find(s => s.members.includes(m.name)) || {}).tint || '#f4f3ef',
+      photoBg:bgOf(m.photo), hasPhoto:!!m.photo, photoCta: m.photo ? 'Change picture' : 'Add a picture', photoMsg:this.state.photoMsg,
+      pickPhoto: e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const done = msg => this.setState({ photoMsg:msg });
+        done('Uploading…'); this.uploadPhoto('crew', f).then(() => done('Picture updated ✓'), err => done(err.message)); },
+      status:{ value:pf.status, set: e => setPf({ status:e.target.value }) }, bio:{ value:pf.bio, set: e => setPf({ bio:e.target.value }) },
+      bioCount: `${words(pf.bio)} words · aim for 12–18`,
+      svcChips: SVC.map(s => { const on = pf.svcs.includes(s.id); return { label:s.name, tint:s.tint, bg: on ? s.tint : 'transparent', fg: on ? '#0b0b0a' : s.tint,
+        toggle: () => setPf({ svcs: on ? pf.svcs.filter(x => x !== s.id) : [...pf.svcs, s.id] }) }; }),
+      save: () => this.saveProfile(), saveMsg:this.state.pfMsg, logout: () => this.logout(false),
+      addWork: fresh('works', { title:'', client:'', year:String(new Date().getFullYear()), blurb:'', image:'', services:[], crew:[m.id] }), noWorks: !this.state.works.length,
+      works: this.state.works.map(l => { const { set, others, fld, base } = row('works', l, 'crew');
+        return { ...base, title: l.title || 'Untitled project',
+          sub: [l.client, l.year, SVC.filter(s => l.services.includes(s.id)).map(s => s.short).join(', ') || 'No category', others.length ? 'with ' + others.join(', ') : null].filter(Boolean).join(' · '),
+          thumbBg:bgOf(l.image), photoBg:bgOf(l.image), hasPhoto:!!l.image, noPhoto:!l.image, photoBd: l.image ? 'solid' : 'dashed',
+          removePhoto: () => set({ image:'' }), pickPhoto: files('works', l.key),
+          name:fld('title'), client:fld('client'), blurb:fld('blurb'), blurbCount: `${words(l.blurb)} words`,
+          year:{ value:l.year, set: e => set({ year:e.target.value.replace(/\D/g, '').slice(0, 4) }) },
+          svcChips: SVC.map(s => { const on = l.services.includes(s.id); return { label:s.name, tint:s.tint, bg: on ? s.tint : 'transparent', fg: on ? '#0b0b0a' : s.tint,
+            toggle: () => set({ services: on ? l.services.filter(x => x !== s.id) : [...l.services, s.id] }) }; }) }; }),
+      addListing: fresh('listings', { name:'', amount:'', from:false, cat:null, digital:false, blurb:'', description:'', specs:[], specsCustom:false, images:[], makers:[m.id] }), noListings: !this.state.listings.length,
+      listings: this.state.listings.map(l => { const { set, others, fld, base } = row('listings', l, 'makers');
+        const amt = parseFloat(l.amount), hasAmt = l.amount !== '' && !isNaN(amt), c = CATS[l.cat];
+        const specs = l.specsCustom ? l.specs : (l.cat ? defaultSpecs(l.cat, l.digital) : []), setSpecs = rows => set({ specs:rows, specsCustom:true });
+        const cell = (i, k) => ({ value:specs[i][k], set: e => setSpecs(specs.map((x, n) => n === i ? { ...x, [k]:e.target.value } : x)) });
+        return { ...base, title: l.name || 'Untitled listing',
+          sub: [c ? c.label : 'No category', hasAmt ? priceText(amt, l.from) : 'No price', others.length ? 'with ' + others.join(', ') : null].filter(Boolean).join(' · '),
+          thumbBg:bgOf(l.images[0]),
+          photos: [0, 1, 2, 3, 4].map(i => { const u = l.images[i]; return { has:!!u, empty:!u, main: !!u && i === 0, canStar: !!u && i > 0, bg:bgOf(u), bd: u ? 'solid' : 'dashed',
+            remove: () => set({ images: l.images.filter((_, n) => n !== i) }), star: () => set({ images:[u, ...l.images.filter((_, n) => n !== i)] }), pick: files('listings', l.key) }; }),
+          name:fld('name'), blurb:fld('blurb'), description:fld('description'), blurbCount: `${l.blurb.length} / 200`,
+          amount:{ value:l.amount, set: e => set({ amount:e.target.value.replace(/[^\d.]/g, '') }) },
+          pricePreview: hasAmt ? 'Shows as ' + priceText(amt, l.from) + (l.cat === 'build' ? ' · buyers pay a 20% deposit at checkout' : '') : 'Enter the price in pounds',
+          fromChip: onOff(l.from, { label:'Starting price · shows "From"', toggle: () => set({ from:!l.from }) }),
+          digitalChip: onOff(l.digital, { label:'Digital download · no shipping', toggle: () => set({ digital:!l.digital }) }),
+          catChips: Object.keys(CATS).map(id => { const on = l.cat === id, t = `oklch(0.76 0.17 ${CATS[id].hue})`; return { label:CATS[id].label, tint:t, bg: on ? t : 'transparent', fg: on ? '#0b0b0a' : t,
+            pick: () => set({ cat:id, digital: id === 'soft' ? true : (id === 'build' || id === 'print') ? false : l.digital }) }; }),
+          specs: specs.map((r, i) => ({ k:cell(i, 'k'), v:cell(i, 'v'), remove: () => setSpecs(specs.filter((_, n) => n !== i)) })),
+          specsNote: l.specsCustom ? 'Custom rows for this listing.' : l.cat ? 'Standard rows for this category — edit any of them to customise.' : 'Pick a category to get the standard rows.',
+          addSpec: () => setSpecs([...specs, { k:'', v:'' }]), canAddSpec: specs.length < 8, resetSpecs: () => set({ specs:[], specsCustom:false }), canReset: l.specsCustom }; }) };
+  }
+  viewProduct(id){ this.setState({ page:'product', productId:id, pimg:0 }); window.scrollTo(0,0); }
   productVals(){
     const p = PRODUCTS.find(x => x.id === this.state.productId) || PRODUCTS[0], c = CATS[p.cat], tint = `oklch(0.76 0.17 ${c.hue})`;
     const inCart = this.state.cart.some(x => x.id === p.id), digital = !!isDigitalP(p), build = p.cat === 'build';
-    const specs = build ? [['Lead time','6–10 weeks, made to your spec'],['Payment','20% deposit today, balance on completion'],['Includes','A consultation call with the maker'],['Delivery','Hand-delivered or insured courier']]
-      : digital ? [['Format', p.cat === 'soft' ? 'Instant download' : 'Digital download (WAV + MP3)'],['Licence','Single user, free updates'],['Delivery','Link emailed straight after checkout']]
-      : [['Made', p.cat === 'print' ? 'Printed to order in recycled PETG' : 'Printed and packed by hand'],['Ships','3–5 working days'],['Shipping','£4.50, free over £50']];
+    const imgs = p.images || [], sel = Math.min(this.state.pimg || 0, Math.max(0, imgs.length - 1));
+    const specs = p.specs && p.specs.length ? p.specs : defaultSpecs(p.cat, digital);
     const related = PRODUCTS.filter(x => x.id !== p.id && x.makers.some(n => p.makers.includes(n))).slice(0, 4)
       .map(x => ({ ...x, tint:`oklch(0.76 0.17 ${CATS[x.cat].hue})`, catLabel: CATS[x.cat].label, view: () => this.viewProduct(x.id) }));
-    const gallery = [2,3,4,5].map((n, i) => ({ id:`prod-${p.id}-${n}`, ph:'Photo ' + n, bd: i < 3 ? '2px solid #f4f3ef' : '0' }));
-    return { ...p, tint, catLabel: c.label, gallery, specs: specs.map(([k,v]) => ({ k, v })),
+    const gallery = !imgs.length ? [2,3,4,5].map((n, i) => ({ isSlot:true, id:`prod-${p.id}-${n}`, ph:'Photo ' + n, bd: i < 3 ? '2px solid #f4f3ef' : '0' }))
+      : imgs.length > 1 ? imgs.map((u, i) => ({ isImg:true, bg:bgOf(u), op: i === sel ? 1 : .5, bd: i < imgs.length - 1 ? '2px solid #f4f3ef' : '0', pick: () => this.setState({ pimg:i }) })) : [];
+    return { ...p, noPhoto: !imgs.length, photo: imgs[sel] || '', photoBg: bgOf(imgs[sel]), hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: gallery.length || 4, specs,
       cta: inCart ? 'In cart ✓ — view cart' : c.cta + ' — ' + p.price, btnBg: inCart ? tint : '#f4f3ef',
       note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
       add: () => inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })),
@@ -725,7 +1293,7 @@ class Component extends DCLogic {
   cartVals(){
     const { cart, cartOpen, step, order } = this.state;
     const set = fn => this.setState(s => ({ cart: fn(s.cart) }));
-    const lines = cart.map(it => { const p = PRODUCTS.find(x => x.id === it.id), c = CATS[p.cat], amt = amountOf(p), digital = !!isDigitalP(p), build = p.cat === 'build';
+    const lines = cart.filter(it => PRODUCTS.some(x => x.id === it.id)).map(it => { const p = PRODUCTS.find(x => x.id === it.id), c = CATS[p.cat], amt = amountOf(p), digital = !!isDigitalP(p), build = p.cat === 'build';
       return { ...p, qty: it.qty, amt, digital, build, tint:`oklch(0.76 0.17 ${c.hue})`, catLabel:c.label, makersText: p.makers.join(' & '),
         isBuild: build, isDigital: digital, hasQty: !digital, lineTotal: (build ? 'From ' : '') + GBP(amt * it.qty), deposit: GBP(Math.round(amt * it.qty * .2)),
         inc: () => set(cs => cs.map(x => x.id === it.id ? { ...x, qty: Math.min(9, x.qty + 1) } : x)),
@@ -751,7 +1319,8 @@ class Component extends DCLogic {
       finishOrder: () => { this.setState({ cartOpen:false, step:'cart', order:null }); this.go('store'); },
     };
   }
-  state = { page:'home', hover:null, filter:'all', bookOpen:false, sent:false, crews:[], storeCat:'all', cart:[], cartOpen:false, step:'cart', order:null };
+  state = { page:'home', hover:null, filter:'all', bookOpen:false, sent:false, crews:[], storeCat:'all', cart:[], cartOpen:false, step:'cart', order:null,
+    data:'loading', door:DOOR0, me:null, pf:null, pfMsg:'', photoMsg:'', listings:[], works:[], editing:null, editingW:null, pimg:0 };
   heroRef = React.createRef();
   heroMove = (e) => { this._mx = e.clientX; this._my = e.clientY; if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; const root = this.heroRef.current; if (!root) return;
@@ -759,15 +1328,19 @@ class Component extends DCLogic {
       all.forEach(d => { const b = d.getBoundingClientRect(), dist = Math.hypot(this._mx-(b.left+b.width/2), this._my-(b.top+b.height*.55)), lim = Math.max(70, b.width*.6);
         if (dist < lim && dist/lim < bd) { bd = dist/lim; best = d; } });
       all.forEach(d => { const on = d === best ? 'on' : 'off'; if (d.getAttribute('react') !== on) d.setAttribute('react', on); }); }); };
-  componentDidMount(){ this.startWalkers(); }
+  componentDidMount(){ this.startWalkers(); this.loadData().then(() => this.restoreSession()); }
   componentDidUpdate(){ this.startWalkers(); }
   componentWillUnmount(){ this._walkGen = (this._walkGen||0) + 1; }
+  tagDudes(){
+    const root = this.heroRef.current; if (!root) return;
+    root.querySelectorAll('blocky-dude:not([prop-only])').forEach(d => { const n = d.getAttribute('name');
+      d.setAttribute('tag-svcs', JSON.stringify(SVC.filter(s => s.members.includes(n)).map(s => [s.short, s.tint]))); d.setAttribute('tag-name', n); });
+  }
   startWalkers(){
     const root = this.heroRef.current;
     if (!root || this._walkRoot === root) return;
     this._walkRoot = root; const gen = this._walkGen = (this._walkGen||0) + 1;
-    root.querySelectorAll('blocky-dude:not([prop-only])').forEach(d => { const n = d.getAttribute('name');
-      d.setAttribute('tag-svcs', JSON.stringify(SVC.filter(s => s.members.includes(n)).map(s => [s.short, s.tint]))); d.setAttribute('tag-name', n); });
+    this.tagDudes();
     const scl = b => 2.3 - (b-8)*0.8/43, wait = ms => new Promise(r => setTimeout(r, ms));
     const ROUTES = {
       josh:     { base:[63,47], pts:[[63,47,3200],[72,36,2600],[70,39,1800],[63,47,4000]] },
@@ -797,6 +1370,7 @@ class Component extends DCLogic {
     const logoShadow = this.props.logoShadow ?? true;
     const { page, hover, filter } = this.state;
     const byId = Object.fromEntries(SVC.map(s => [s.id, s]));
+    const meC = this.state.me ? CREW.find(c => c.id === this.state.me) : null, goDoor = () => this.go(this.state.me ? 'portal' : 'door');
     const services = SVC.map(s => {
       const on = hover === s.id, anyOn = hover !== null;
       return { ...s,
@@ -816,7 +1390,7 @@ class Component extends DCLogic {
         vertOp: on ? 0 : 1,
         dotColor: on ? '#0b0b0a' : s.tint,
         projCount: (PROJ[s.id]||[]).length,
-        projList: (PROJ[s.id]||[]).map((p,i) => ({ ...p, pos: ['20% 30%','60% 50%','90% 70%'][i%3], tagDots: p.tags.map(t => SVC.find(x=>x.id===t).tint) })),
+        projList: (PROJ[s.id]||[]).slice(0, 3).map((p,i) => ({ ...p, pos: ['20% 30%','60% 50%','90% 70%'][i%3], tagDots: p.tags.map(t => SVC.find(x=>x.id===t).tint) })),
       };
     });
     const cur = byId[page] || SVC[0];
@@ -832,6 +1406,8 @@ class Component extends DCLogic {
     const projects = all.filter(p => filter === 'all' || p.tags.includes(filter)).map(p => ({
       ...p, ph: `${p.title.toLowerCase()} — project shot`,
       tagList: p.tags.map(t => ({ label: byId[t].short, tint: byId[t].tint })),
+      noPhoto: !p.image, photoBg: bgOf(p.image), hasCrew: (p.crew || []).length > 0,
+      crewList: (p.crew || []).map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo) })),
     }));
     const bookChips = SVC.map(s => {
       const on = this.state.crews.includes(s.id);
@@ -841,8 +1417,10 @@ class Component extends DCLogic {
     });
     const hoverMembers = this.state.hoverTeam ? byId[this.state.hoverTeam].members : [];
     const pc = this.state.popCrew;
+    const allProj = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()];
     const crew = CREW.map(m => { const svcs = SVC.filter(s => s.members.includes(m.name)), pop = pc && pc.name === m.name, al = pop ? pc.align : 'c';
-      return { ...m, teamDots: svcs.map(s => s.tint), svcList: svcs.map(s => ({ name:s.name, tint:s.tint })), tint: svcs[0] ? svcs[0].tint : '#f4f3ef',
+      const mine = allProj.filter(p => (p.crew || []).includes(m.name));
+      return { ...m, hasWork: mine.length > 0, workLine: `${mine.length} project${mine.length === 1 ? '' : 's'} — ` + mine.slice(0, 3).map(p => p.title).join(', ') + (mine.length > 3 ? ` +${mine.length - 3} more` : ''), teamDots: svcs.map(s => s.tint), svcList: svcs.map(s => ({ name:s.name, tint:s.tint })), tint: svcs[0] ? svcs[0].tint : '#f4f3ef',
         pop, z: pop ? 30 : 1, popL: al === 'r' ? 'auto' : (al === 'l' ? '0' : '50%'), popR: al === 'r' ? '0' : 'auto', popTx: al === 'c' ? '-50%' : '0', popT: pop && pc.down ? 'calc(100% - 8px)' : 'auto', popB: pop && pc.down ? 'auto' : 'calc(100% - 24px)',
         enter: e => { const r = e.currentTarget.getBoundingClientRect(), mid = (r.left + r.right) / 2; this.setState({ popCrew:{ name:m.name, down: r.top < 540, align: mid < 160 ? 'l' : (window.innerWidth - mid < 160 ? 'r' : 'c') } }); },
         leave: () => this.setState({ popCrew:null }) }; });
@@ -854,19 +1432,21 @@ class Component extends DCLogic {
         ring: sel ? team.tint : 'transparent', lift: sel ? 'translateY(-4px)' : 'none' }; });
     return {
       crew, modalCrew,
-      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isCat: !['home','crew','about','store','product'].includes(page), pd: this.productVals(),
+      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isCat: !['home','crew','about','store','product','door','portal'].includes(page), pd: this.productVals(),
+      isDoor: page === 'door', isPortal: page === 'portal' && !!meC, door: this.doorVals(), pt: this.portalVals(meC),
+      goDoor, doorLabel: meC ? 'Back office' : 'Back door', doorKey: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goDoor(); } },
       goStore: () => this.go('store'), navStore: (page === 'store' || page === 'product') ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       ...this.cartVals(),
       storeFilters: ['all', ...Object.keys(CATS)].map(id => { const on = this.state.storeCat === id, t = id === 'all' ? '#f4f3ef' : `oklch(0.76 0.17 ${CATS[id].hue})`;
         return { label: id === 'all' ? 'All' : CATS[id].label, pick: () => this.setState({ storeCat:id }), bg: on ? t : 'transparent', fg: on ? '#0b0b0a' : t, bd: t }; }),
       products: PRODUCTS.filter(p => this.state.storeCat === 'all' || p.cat === this.state.storeCat).map(p => { const c = CATS[p.cat], inCart = this.state.cart.some(x => x.id === p.id), tint = `oklch(0.76 0.17 ${c.hue})`;
-        return { ...p, tint, catLabel: c.label, ph: p.name, cta: inCart ? 'In cart ✓' : c.cta, btnBg: inCart ? tint : '#f4f3ef',
+        return { ...p, noPhoto: !p.photo, photoBg: bgOf(p.photo), tint, catLabel: c.label, ph: p.name, cta: inCart ? 'In cart ✓' : c.cta, btnBg: inCart ? tint : '#f4f3ef',
           makerList: p.makers.map(n => ({ name:n, photo:(CREW.find(m => m.name === n) || {}).photo, go: e => { e.stopPropagation(); this.go('crew'); } })),
           view: () => this.viewProduct(p.id),
           add: e => { if (e) e.stopPropagation(); inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })); } }; }), goAbout: () => this.go('about'),
       navAbout: page === 'about' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       heroRef: this.heroRef, heroMove: this.heroMove, heroLeave: this.heroLeave, goCrew: () => this.go('crew'),
-      navSvc: ['crew','about','store','product'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      navSvc: ['crew','about','store','product','door','portal'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       isRows: layout === 'rows', isCols: layout === 'columns',
       logoShadow, logoShadowColor: this.props.logoShadowColor ?? 'oklch(0.76 0.17 25)',
       services, cur: { ...cur, subList: cur.subs.map((l, i) => ({ label:l, n:`${cur.num}.${i+1}` })) },
