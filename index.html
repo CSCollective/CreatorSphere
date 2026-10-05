@@ -34,12 +34,21 @@ input,textarea,select,button{font-family:inherit}
 .cs-door:hover .cs-door-leaf,.cs-door:focus-visible .cs-door-leaf{transform:rotateY(-62deg)}
 .cs-door:hover .cs-door-frame,.cs-door:focus-visible .cs-door-frame{box-shadow:0 0 30px oklch(0.8 0.17 95 / .5)}
 .cs-door:hover .cs-door-label,.cs-door:focus-visible .cs-door-label{color:oklch(0.8 0.17 95)}
+.cs-nav-mob,.cs-tap{display:none!important}
+@media (max-width:760px){
+  .cs-head{padding:14px 16px!important}
+  .cs-nav-full,.cs-hover{display:none!important}
+  .cs-nav-mob{display:flex!important}
+  .cs-tap{display:inline!important}
+  .cs-minis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  .cs-minis>:nth-child(n+3){display:none}
+}
 </style>
 </helmet>
 
 <div style="min-height:100vh;background:#0b0b0a;color:#f4f3ef">
 
-  <header style="position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px clamp(20px,4vw,48px);background:#0b0b0a;border-bottom:2px solid #f4f3ef">
+  <header class="cs-head" style="position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:24px;padding:18px clamp(20px,4vw,48px);background:#0b0b0a;border-bottom:2px solid #f4f3ef">
     <div onClick="{{ goHome }}" style="position:relative;cursor:pointer;user-select:none">
       <sc-if value="{{ logoShadow }}" hint-placeholder-val="{{ true }}">
         <div style="position:absolute;left:3px;top:3px;display:flex;align-items:stretch;gap:4px;font-family:'Bungee Outline',sans-serif;line-height:.92;color:{{ logoShadowColor }};white-space:nowrap">
@@ -52,7 +61,7 @@ input,textarea,select,button{font-family:inherit}
           <span style="display:flex;flex-direction:column;justify-content:center;font-size:clamp(18px,2.2vw,26px);letter-spacing:.01em"><span>CREATOR</span><span>SPHERE</span></span>
         </div>
     </div>
-    <nav style="display:flex;align-items:center;gap:clamp(14px,2.4vw,32px);font:600 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+    <nav class="cs-nav-full" style="display:flex;align-items:center;gap:clamp(14px,2.4vw,32px);font:600 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
       <span onClick="{{ goHome }}" style="cursor:pointer;color:{{ navSvc }}" style-hover="color:oklch(0.8 0.17 95)">Services</span>
       <span onClick="{{ goCrew }}" style="cursor:pointer;color:{{ navCrew }}" style-hover="color:oklch(0.8 0.17 95)">Crew</span>
       <span onClick="{{ goStore }}" style="cursor:pointer;color:{{ navStore }}" style-hover="color:oklch(0.8 0.17 95)">Store</span>
@@ -60,6 +69,21 @@ input,textarea,select,button{font-family:inherit}
       <span onClick="{{ goAbout }}" style="cursor:pointer;color:{{ navAbout }}" style-hover="color:oklch(0.8 0.17 95)">About</span>
       <button onClick="{{ openBook }}" style="cursor:pointer;padding:11px 16px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:4px 4px 0 oklch(0.8 0.17 95);transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 oklch(0.8 0.17 95)">Book →</button>
     </nav>
+    <div class="cs-nav-mob" style="align-items:center;gap:10px;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+      <button onClick="{{ mnav.cart }}" aria-label="Cart" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:inherit;letter-spacing:inherit;text-transform:inherit">Cart<span style="min-width:18px;padding:3px 5px;text-align:center;background:{{ cartBadgeBg }};color:#0b0b0a;font:700 10px/1 'JetBrains Mono',monospace">{{ cartCount }}</span></button>
+      <button onClick="{{ mnav.toggle }}" aria-label="Menu" aria-expanded="{{ mnav.open }}" style="cursor:pointer;padding:10px 12px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:inherit;letter-spacing:inherit;text-transform:inherit">{{ mnav.label }}</button>
+    </div>
+    <sc-if value="{{ mnav.open }}" hint-placeholder-val="{{ false }}">
+      <nav class="cs-nav-mob" style="position:absolute;left:0;right:0;top:100%;flex-direction:column;background:#0b0b0a;border-bottom:2px solid #f4f3ef;box-shadow:0 12px 0 rgba(11,11,10,.6);font:700 15px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+        <span onClick="{{ mnav.home }}" style="cursor:pointer;padding:18px 16px;border-top:2px solid #f4f3ef;color:{{ navSvc }}">Services</span>
+        <span onClick="{{ mnav.crew }}" style="cursor:pointer;padding:18px 16px;border-top:2px solid #f4f3ef;color:{{ navCrew }}">Crew</span>
+        <span onClick="{{ mnav.store }}" style="cursor:pointer;padding:18px 16px;border-top:2px solid #f4f3ef;color:{{ navStore }}">Store</span>
+        <span onClick="{{ mnav.about }}" style="cursor:pointer;padding:18px 16px;border-top:2px solid #f4f3ef;color:{{ navAbout }}">About</span>
+        <div style="padding:16px;border-top:2px solid #f4f3ef">
+          <button onClick="{{ mnav.book }}" style="cursor:pointer;width:100%;padding:15px 16px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:inherit;letter-spacing:inherit;text-transform:inherit;box-shadow:4px 4px 0 oklch(0.8 0.17 95)">Book →</button>
+        </div>
+      </nav>
+    </sc-if>
   </header>
 
   <sc-if value="{{ isHome }}" hint-placeholder-val="{{ true }}">
@@ -90,7 +114,7 @@ input,textarea,select,button{font-family:inherit}
       </section>
 
       <div style="display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,4vw,48px) 12px;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">
-        <span>Services / 07</span><span>Hover to open — click to enter</span>
+        <span>Services / 07</span><span class="cs-hover">Hover to open — click to enter</span><span class="cs-tap">Tap to enter</span>
       </div>
 
       <sc-if value="{{ isRows }}" hint-placeholder-val="{{ true }}">
@@ -118,7 +142,7 @@ input,textarea,select,button{font-family:inherit}
                 </div>
                 <div style="display:flex;flex-direction:column;gap:18px;opacity:{{ s.detailOp }};transform:translateY({{ s.detailY }}px);transition:opacity .35s,transform .45s">
                   <p style="margin:0;max-width:440px;font:500 17px/1.45 'Archivo',sans-serif;text-wrap:pretty">{{ s.blurb }}</p>
-                  <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:620px">
+                  <div class="cs-minis" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:620px">
                     <sc-for list="{{ s.projList }}" as="p" hint-placeholder-count="3">
                       <div style="background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;box-shadow:4px 4px 0 rgba(11,11,10,.35);display:flex;flex-direction:column;min-width:0">
                         <div style="position:relative;height:64px;overflow:hidden;border-bottom:2px solid #0b0b0a">
@@ -1074,6 +1098,64 @@ const toJpeg = async (file, max) => {
   const g = c.getContext('2d'); g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
   return new Promise(r => c.toBlob(r, 'image/jpeg', .85));
 };
+// Modal cropper: drag to move, wheel/pinch/slider to zoom. Resolves a JPEG blob, or null if cancelled.
+const cropImage = async (file, aspect, outW) => {
+  let img; try { img = await createImageBitmap(file); } catch(e) { throw new Error('Couldn\'t read that image — try a JPG or PNG.'); }
+  return new Promise(resolve => {
+    const mono = "font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em";
+    const wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(11,11,10,.88);display:flex;align-items:center;justify-content:center;padding:16px';
+    wrap.innerHTML = `<div style="width:min(420px,100%);background:#0b0b0a;border:2px solid #f4f3ef;box-shadow:8px 8px 0 oklch(0.8 0.17 95);padding:20px;display:flex;flex-direction:column;gap:16px">
+      <span style="font-weight:900;font-stretch:125%;font-size:28px;line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Crop picture</span>
+      <canvas style="width:100%;aspect-ratio:${aspect};border:2px solid #f4f3ef;background:#161615;cursor:grab;touch-action:none"></canvas>
+      <label style="display:flex;align-items:center;gap:12px;${mono};font-size:11px;color:#8a8882">Zoom<input type="range" min="1" max="4" step="0.01" value="1" style="flex:1;accent-color:oklch(0.8 0.17 95)"></label>
+      <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">Drag to reposition.</span>
+      <div style="display:flex;gap:12px;justify-content:flex-end">
+        <button data-act="cancel" style="cursor:pointer;padding:12px 16px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;${mono}">Cancel</button>
+        <button data-act="ok" style="cursor:pointer;padding:12px 16px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;${mono}">Use picture</button>
+      </div></div>`;
+    document.body.appendChild(wrap);
+    const cv = wrap.querySelector('canvas'), g = cv.getContext('2d'), zoomEl = wrap.querySelector('input');
+    // View state: zoom relative to "cover" fit, and the crop centre in image pixels.
+    let zoom = 1, cx = img.width / 2, cy = img.height / 2;
+    const cover = () => Math.max(cv.width / img.width, cv.height / img.height);
+    const clamp = () => { const s = cover() * zoom, hw = cv.width / s / 2, hh = cv.height / s / 2;
+      cx = Math.min(img.width - hw, Math.max(hw, cx)); cy = Math.min(img.height - hh, Math.max(hh, cy)); };
+    const draw = () => { clamp(); const s = cover() * zoom;
+      g.fillStyle = '#0b0b0a'; g.fillRect(0, 0, cv.width, cv.height);
+      g.drawImage(img, cv.width / 2 - cx * s, cv.height / 2 - cy * s, img.width * s, img.height * s); };
+    const size = () => { const r = cv.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+      cv.width = Math.round(r.width * d); cv.height = Math.round(r.height * d); draw(); };
+    const setZoom = z => { zoom = Math.min(4, Math.max(1, z)); zoomEl.value = zoom; draw(); };
+    const pts = new Map(); let pinch = 0;
+    cv.addEventListener('pointerdown', e => { cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); cv.style.cursor = 'grabbing'; });
+    cv.addEventListener('pointermove', e => { const prev = pts.get(e.pointerId); if (!prev) return;
+      pts.set(e.pointerId, [e.clientX, e.clientY]);
+      if (pts.size === 2) { const [a, b] = [...pts.values()], dist = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch) setZoom(zoom * dist / pinch); pinch = dist; return; }
+      const k = (window.devicePixelRatio || 1) / (cover() * zoom);
+      cx -= (e.clientX - prev[0]) * k; cy -= (e.clientY - prev[1]) * k; draw(); });
+    const up = e => { pts.delete(e.pointerId); pinch = 0; if (!pts.size) cv.style.cursor = 'grab'; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', e => { e.preventDefault(); setZoom(zoom * Math.exp(-e.deltaY * .002)); }, { passive:false });
+    zoomEl.addEventListener('input', () => setZoom(Number(zoomEl.value)));
+    const finish = val => { window.removeEventListener('resize', size); window.removeEventListener('keydown', key); wrap.remove(); resolve(val); };
+    const key = e => { if (e.key === 'Escape') finish(null); };
+    window.addEventListener('resize', size); window.addEventListener('keydown', key);
+    wrap.addEventListener('click', e => {
+      const act = e.target.dataset && e.target.dataset.act;
+      if (e.target === wrap || act === 'cancel') return finish(null);
+      if (act !== 'ok') return;
+      // Render the visible crop at full output resolution (capped by the source's own pixels).
+      const s = cover() * zoom, sw = cv.width / s, sh = cv.height / s, w = Math.round(Math.min(outW, sw)), out = document.createElement('canvas');
+      out.width = w; out.height = Math.round(w / aspect);
+      const og = out.getContext('2d'); og.fillStyle = '#0b0b0a'; og.fillRect(0, 0, out.width, out.height);
+      og.drawImage(img, cx - sw / 2, cy - sh / 2, sw, sh, 0, 0, out.width, out.height);
+      out.toBlob(b => finish(b), 'image/jpeg', .9);
+    });
+    size();
+  });
+};
 class Component extends DCLogic {
   // Site content lives in Supabase; the constants above are the offline fallback.
   async loadData(){
@@ -1240,7 +1322,9 @@ class Component extends DCLogic {
     return { name:m.name, tint:(SVC.find(s => s.members.includes(m.name)) || {}).tint || '#f4f3ef',
       photoBg:bgOf(m.photo), hasPhoto:!!m.photo, photoCta: m.photo ? 'Change picture' : 'Add a picture', photoMsg:this.state.photoMsg,
       pickPhoto: e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; const done = msg => this.setState({ photoMsg:msg });
-        done('Uploading…'); this.uploadPhoto('crew', f).then(() => done('Picture updated ✓'), err => done(err.message)); },
+        if (!/^image\//.test(f.type)) return done('Pick an image file.');
+        cropImage(f, 4 / 5, 1200).then(b => { if (!b) return done('');
+          done('Uploading…'); return this.uploadPhoto('crew', b).then(() => done('Picture updated ✓')); }).catch(err => done(err.message)); },
       status:{ value:pf.status, set: e => setPf({ status:e.target.value }) }, bio:{ value:pf.bio, set: e => setPf({ bio:e.target.value }) },
       bioCount: `${words(pf.bio)} words · aim for 12–18`,
       svcChips: SVC.map(s => { const on = pf.svcs.includes(s.id); return { label:s.name, tint:s.tint, bg: on ? s.tint : 'transparent', fg: on ? '#0b0b0a' : s.tint,
@@ -1367,7 +1451,7 @@ class Component extends DCLogic {
     });
   }
   heroLeave = () => { const root = this.heroRef.current; if (root) root.querySelectorAll('blocky-dude').forEach(d => d.setAttribute('react','off')); };
-  go(page){ this.setState({ page, hover:null, filter:'all' }); window.scrollTo(0,0); }
+  go(page){ this.setState({ page, hover:null, filter:'all', navOpen:false }); window.scrollTo(0,0); }
   openBook = () => this.setState(s => ({ bookOpen:true, sent:false, crews: s.page!=='home' ? [s.page] : [] }));
   renderVals() {
     const layout = this.props.layout ?? 'rows';
@@ -1458,6 +1542,10 @@ class Component extends DCLogic {
       next, filters, projects, noProjects: projects.length === 0,
       goHome: () => this.go('home'), openNext: () => this.go(next.id),
       clearHover: () => this.setState({ hover:null }),
+      mnav: { open: !!this.state.navOpen, label: this.state.navOpen ? 'Close ✕' : 'Menu', toggle: () => this.setState(s => ({ navOpen: !s.navOpen })),
+        home: () => this.go('home'), crew: () => this.go('crew'), store: () => this.go('store'), about: () => this.go('about'),
+        book: () => { this.setState({ navOpen:false }); this.openBook(); },
+        cart: () => this.setState(s => ({ navOpen:false, cartOpen:true, step: s.step === 'done' ? 'cart' : s.step })) },
       bookOpen: this.state.bookOpen, openBook: this.openBook,
       closeBook: () => this.setState({ bookOpen:false }), stop: e => e.stopPropagation(),
       bookTint: page === 'home' ? 'oklch(0.76 0.17 95)' : cur.tint,
