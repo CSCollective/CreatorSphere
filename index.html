@@ -77,8 +77,8 @@ input,textarea,select,button{font-family:inherit}
           <blocky-dude name="Kylian" scale="1.9" prop="bench" style="position:absolute;left:77%;bottom:29%;transform-origin:50% 100%" dim="0.18"></blocky-dude>
           <blocky-dude name="Sam" scale="1.91" prop="amp" style="position:absolute;left:55%;bottom:29%;transform-origin:50% 100%" dim="0.13"></blocky-dude>
           <blocky-dude name="Lukas" scale="2" pose="typesit" prop="desk" style="position:absolute;left:88%;bottom:24%;transform-origin:50% 100%" dim="0.1"></blocky-dude>
-          <blocky-dude name="Sam S" scale="2.26" prop="board" prop-only="" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
-          <blocky-dude name="Sam S" scale="2.26" data-walk="sams" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
+          <blocky-dude name="Squidz" scale="2.26" prop="board" prop-only="" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
+          <blocky-dude name="Squidz" scale="2.26" data-walk="sams" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
           <blocky-dude name="Hotshark" scale="2.34" prop="softbox" prop-only="" style="position:absolute;left:50%;bottom:6%;transform-origin:50% 100%" dim="0"></blocky-dude>
           <blocky-dude name="Hotshark" scale="2.34" data-walk="hotshark" style="position:absolute;left:50%;bottom:6%;transform-origin:50% 100%" dim="0"></blocky-dude>
         </div>
@@ -264,7 +264,7 @@ input,textarea,select,button{font-family:inherit}
                       </div>
                     </sc-if>
                     <sc-if value="{{ l.isDigital }}" hint-placeholder-val="{{ false }}">
-                      <span style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#55534e">Digital · 1 licence</span>
+                      <span style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#55534e">{{ l.digitalLabel }}</span>
                     </sc-if>
                     <button onClick="{{ l.remove }}" style="cursor:pointer;padding:0;background:none;border:0;font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;text-decoration:underline;color:#0b0b0a" style-hover="color:oklch(0.55 0.2 25)">Remove</button>
                   </div>
@@ -974,7 +974,7 @@ const SVC = [
   { id:'photo', num:'04', name:'Photography', short:'Photo', members:['Hotshark'], hue:210, blurb:'Product, portrait and event photography with studio lighting or on location.', subs:['Product','Portrait','Events','Retouching'] },
   { id:'audio', num:'05', name:'Audio Gear & Production', short:'Audio', members:['Alex','Sam','Lukas'], hue:285, blurb:'We build audio equipment and produce the sound that runs through it.', subs:['Amps & pedals','Mixing','Mastering','Sound design'] },
   { id:'eng', num:'06', name:'Systems Engineering', short:'Engineering', members:['Lukas','Kylian','Josh'], hue:340, blurb:'Complete systems, engineered end to end — hardware, firmware and software designed to work as one.', subs:['Embedded systems','Firmware & software','Integration','Test & validation'] },
-  { id:'mkt', num:'07', name:'Marketing', short:'Marketing', members:['Sam S'], hue:55, blurb:'Launch campaigns, social and brand strategy that get the things we build in front of people.', subs:['Campaigns','Social','Brand strategy','Content'] },
+  { id:'mkt', num:'07', name:'Marketing', short:'Marketing', members:['Squidz'], hue:55, blurb:'Launch campaigns, social and brand strategy that get the things we build in front of people.', subs:['Campaigns','Social','Brand strategy','Content'] },
 ].map(s => ({ ...s, img:IMGS[s.id].src, credit:IMGS[s.id].credit, creditHref:IMGS[s.id].href, tint:`oklch(0.76 0.17 ${s.hue})`, ph:`${s.name.toLowerCase()} image` }));
 
 const PROJ = {
@@ -1017,9 +1017,9 @@ const PROJ = {
 
 const CREW = [
   { name:'Lukas', status:'Cola break', photo:'assets/crew/lukas.png', bio:'Designer-engineer working across web, CAD, audio and systems. Runs on cola and deadlines.' }, { name:'Josh', status:'Doomscrolling', photo:'assets/crew/josh.png', bio:'Independent product designer and CAD modeller — makes sure the parts fit and the pixels line up.' }, { name:'Sam', status:'Jamming', photo:'assets/crew/sam.png', bio:'Session guitarist and audio engineer, bringing a musician\'s ear to every project.' },
-  { name:'Kylian', status:'Soldering', photo:'assets/crew/kylian.png', bio:'Experienced electronics engineer — PCBs, firmware and anything that needs a soldering iron.' }, { name:'Hotshark', status:'Shooting everyone', photo:'assets/crew/hotshark.png', bio:'Photographer shooting product, portrait and events, in the studio or on location.' }, { name:'Alex', status:'Sax solo', photo:'assets/crew/alex.png', bio:'Independent producer and saxophonist who records, mixes and masters.' }, { name:'Xodosu', status:'Nets practice', photo:'assets/crew/xodosu.png', bio:'App and web developer who ships fast and debugs faster.' }, { name:'Sam S', status:'On a call', photo:'assets/crew/sams.png', bio:'Experienced marketer — campaigns, social and getting work in front of the right people.' },
+  { name:'Kylian', status:'Soldering', photo:'assets/crew/kylian.png', bio:'Experienced electronics engineer — PCBs, firmware and anything that needs a soldering iron.' }, { name:'Hotshark', status:'Shooting everyone', photo:'assets/crew/hotshark.png', bio:'Photographer shooting product, portrait and events, in the studio or on location.' }, { name:'Alex', status:'Sax solo', photo:'assets/crew/alex.png', bio:'Independent producer and saxophonist who records, mixes and masters.' }, { name:'Xodosu', status:'Nets practice', photo:'assets/crew/xodosu.png', bio:'App and web developer who ships fast and debugs faster.' }, { name:'Squidz', status:'On a call', photo:'assets/crew/sams.png', bio:'Experienced marketer — campaigns, social and getting work in front of the right people.' },
 ];
-const CATS = { print:{ label:'3D printed', hue:150, cta:'Add to cart' }, build:{ label:'Built to order', hue:95, cta:'Order build' }, soft:{ label:'Software', hue:25, cta:'Download' }, music:{ label:'Music', hue:285, cta:'Buy' }, photo:{ label:'Photography', hue:210, cta:'Add to cart' } };
+const CATS = { print:{ label:'3D printed', hue:150, cta:'Add to cart' }, build:{ label:'Built to order', hue:95, cta:'Order build' }, soft:{ label:'Software', hue:25, cta:'Download' }, music:{ label:'Music', hue:285, cta:'Buy' }, photo:{ label:'Photography', hue:210, cta:'Add to cart' }, service:{ label:'Services', hue:55, cta:'Book' } };
 const PRODUCTS = [
   { id:'guitar', cat:'build', name:'Sphere S-1 Guitar', price:'From £1,450', makers:['Lukas'], blurb:'Custom electric built to your spec — body, pickups and wiring chosen with you, hand-built and set up.' },
   { id:'fx', cat:'build', name:'Custom Guitar FX', price:'From £120', makers:['Kylian'], blurb:'Send us a circuit or describe the sound you\'re chasing — we\'ll design, build and box the pedal to make it real.' },
@@ -1045,6 +1045,7 @@ const DIGITAL = { soft:1 };
 const isDigitalP = p => p.digital != null ? p.digital : (DIGITAL[p.cat] || ['sessions','drums','presets'].includes(p.id));
 const priceText = (amt, from) => (from ? 'From ' : '') + GBP(amt);
 const defaultSpecs = (cat, digital) => (cat === 'build' ? [['Lead time','6–10 weeks, made to your spec'],['Payment','20% deposit today, balance on completion'],['Includes','A consultation call with the maker'],['Delivery','Hand-delivered or insured courier']]
+  : cat === 'service' ? [['How it works','The maker gets in touch within 48 hours of your order to arrange it']]
   : digital ? [['Format', cat === 'soft' ? 'Instant download' : 'Digital download'],['Licence','Single user, free updates'],['Delivery','Link emailed straight after checkout']]
   : [['Made', cat === 'print' ? 'Printed to order in recycled PETG' : 'Made and packed by hand'],['Ships','3–5 working days'],['Shipping','£4.50, free over £50']]).map(([k, v]) => ({ k, v }));
 const NEW = { msg:'', confirm:false, dirty:false, busy:false };
@@ -1077,7 +1078,7 @@ class Component extends DCLogic {
   // Site content lives in Supabase; the constants above are the offline fallback.
   async loadData(){
     const sb = window.sb; if (!sb) return this.setState({ data:'fail' });
-    const [c, cs, p, pm, j, js, jc] = await Promise.all([
+    const [c, cs, p, pm, j, js, jc, sv, pc] = await Promise.all([
       sb.from('crew').select('id,name,status,bio,photo_url').order('sort'),
       sb.from('crew_services').select('crew_id,service_id'),
       sb.from('products').select('id,cat,name,price_amount,price_from,digital,blurb,description,specs,images').order('sort'),
@@ -1085,8 +1086,12 @@ class Component extends DCLogic {
       sb.from('projects').select('id,title,client,year,blurb,image').order('sort'),
       sb.from('project_services').select('project_id,service_id'),
       sb.from('project_crew').select('project_id,crew_id'),
+      sb.from('services').select('id,blurb,subs'),
+      sb.from('product_categories').select('id,label,hue,cta').order('sort'),
     ]);
-    if ([c, cs, p, pm, j, js, jc].some(r => r.error) || !c.data.length) return this.setState({ data:'fail' });
+    if ([c, cs, p, pm, j, js, jc, sv, pc].some(r => r.error) || !c.data.length) return this.setState({ data:'fail' });
+    sv.data.forEach(x => { const s = SVC.find(y => y.id === x.id); if (!s) return; if (x.blurb) s.blurb = x.blurb; if (x.subs && x.subs.length) s.subs = x.subs; });
+    if (pc.data.length) { Object.keys(CATS).forEach(k => delete CATS[k]); pc.data.forEach(x => { CATS[x.id] = { label:x.label, hue:x.hue, cta:x.cta }; }); }
     const nameOf = Object.fromEntries(c.data.map(x => [x.id, x.name]));
     CREW.splice(0, CREW.length, ...c.data.map(x => ({ id:x.id, name:x.name, status:x.status, bio:x.bio, photo:x.photo_url || '' })));
     SVC.forEach(s => { s.members = c.data.filter(x => cs.data.some(r => r.crew_id === x.id && r.service_id === s.id)).map(x => x.name); });
@@ -1267,7 +1272,7 @@ class Component extends DCLogic {
           fromChip: onOff(l.from, { label:'Starting price · shows "From"', toggle: () => set({ from:!l.from }) }),
           digitalChip: onOff(l.digital, { label:'Digital download · no shipping', toggle: () => set({ digital:!l.digital }) }),
           catChips: Object.keys(CATS).map(id => { const on = l.cat === id, t = `oklch(0.76 0.17 ${CATS[id].hue})`; return { label:CATS[id].label, tint:t, bg: on ? t : 'transparent', fg: on ? '#0b0b0a' : t,
-            pick: () => set({ cat:id, digital: id === 'soft' ? true : (id === 'build' || id === 'print') ? false : l.digital }) }; }),
+            pick: () => set({ cat:id, digital: (id === 'soft' || id === 'service') ? true : (id === 'build' || id === 'print') ? false : l.digital }) }; }),
           specs: specs.map((r, i) => ({ k:cell(i, 'k'), v:cell(i, 'v'), remove: () => setSpecs(specs.filter((_, n) => n !== i)) })),
           specsNote: l.specsCustom ? 'Custom rows for this listing.' : l.cat ? 'Standard rows for this category — edit any of them to customise.' : 'Pick a category to get the standard rows.',
           addSpec: () => setSpecs([...specs, { k:'', v:'' }]), canAddSpec: specs.length < 8, resetSpecs: () => set({ specs:[], specsCustom:false }), canReset: l.specsCustom }; }) };
@@ -1284,7 +1289,7 @@ class Component extends DCLogic {
       : imgs.length > 1 ? imgs.map((u, i) => ({ isImg:true, bg:bgOf(u), op: i === sel ? 1 : .5, bd: i < imgs.length - 1 ? '2px solid #f4f3ef' : '0', pick: () => this.setState({ pimg:i }) })) : [];
     return { ...p, noPhoto: !imgs.length, photo: imgs[sel] || '', photoBg: bgOf(imgs[sel]), hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: gallery.length || 4, specs,
       cta: inCart ? 'In cart ✓ — view cart' : c.cta + ' — ' + p.price, btnBg: inCart ? tint : '#f4f3ef',
-      note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
+      note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : p.cat === 'service' ? 'The maker will be in touch within 48 hours to arrange it.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
       add: () => inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })),
       goCat: () => this.setState({ page:'store', storeCat:p.cat }),
       makerCards: p.makers.map(n => { const m = CREW.find(x => x.name === n) || {}; return { name:n, photo:m.photo, bio:m.bio, go: () => this.go('crew') }; }),
@@ -1295,7 +1300,7 @@ class Component extends DCLogic {
     const set = fn => this.setState(s => ({ cart: fn(s.cart) }));
     const lines = cart.filter(it => PRODUCTS.some(x => x.id === it.id)).map(it => { const p = PRODUCTS.find(x => x.id === it.id), c = CATS[p.cat], amt = amountOf(p), digital = !!isDigitalP(p), build = p.cat === 'build';
       return { ...p, qty: it.qty, amt, digital, build, tint:`oklch(0.76 0.17 ${c.hue})`, catLabel:c.label, makersText: p.makers.join(' & '),
-        isBuild: build, isDigital: digital, hasQty: !digital, lineTotal: (build ? 'From ' : '') + GBP(amt * it.qty), deposit: GBP(Math.round(amt * it.qty * .2)),
+        isBuild: build, isDigital: digital, service: p.cat === 'service', digitalLabel: p.cat === 'service' ? 'Service · nothing to ship' : 'Digital · 1 licence', hasQty: !digital, lineTotal: (build ? 'From ' : '') + GBP(amt * it.qty), deposit: GBP(Math.round(amt * it.qty * .2)),
         inc: () => set(cs => cs.map(x => x.id === it.id ? { ...x, qty: Math.min(9, x.qty + 1) } : x)),
         dec: () => set(cs => it.qty <= 1 ? cs.filter(x => x.id !== it.id) : cs.map(x => x.id === it.id ? { ...x, qty: x.qty - 1 } : x)),
         remove: () => set(cs => cs.filter(x => x.id !== it.id)) }; });
@@ -1310,11 +1315,11 @@ class Component extends DCLogic {
       stepCart: step === 'cart', stepDetails: step === 'details', stepDone: step === 'done',
       cartEmpty: !lines.length, cartHasItems: lines.length > 0, cartLines: lines,
       subtotal: GBP(sub), hasBuilds: buildTot > 0, balance: GBP(buildTot - Math.round(buildTot * .2)),
-      shipping: !physical ? 'Digital — free' : ship ? GBP(ship) : 'Free over £50', dueToday: GBP(due), needsShipping: physical,
+      shipping: !physical ? (lines.some(l => l.service) ? 'Nothing to ship' : 'Digital — free') : ship ? GBP(ship) : 'Free over £50', dueToday: GBP(due), needsShipping: physical,
       toDetails: () => this.setState({ step:'details' }), toCart: () => this.setState({ step:'cart' }),
       placeOrder: () => this.setState({ step:'done', cart:[], order:{ no: 'CS-' + Math.floor(1000 + Math.random() * 9000),
         lines: lines.map(l => ({ name: (l.qty > 1 ? l.qty + ' × ' : '') + l.name, tint: l.tint,
-          next: l.build ? `${l.makersText} will be in touch within 48 hours to spec your build.` : l.digital ? 'Download link sent to your email.' : `Made by ${l.makersText} — ships in 3–5 days.` })) } }),
+          next: l.build ? `${l.makersText} will be in touch within 48 hours to spec your build.` : l.service ? `${l.makersText} will be in touch within 48 hours to arrange it.` : l.digital ? 'Download link sent to your email.' : `Made by ${l.makersText} — ships in 3–5 days.` })) } }),
       orderNo: order ? order.no : '', doneLines: order ? order.lines : [],
       finishOrder: () => { this.setState({ cartOpen:false, step:'cart', order:null }); this.go('store'); },
     };

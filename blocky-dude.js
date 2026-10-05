@@ -8,7 +8,7 @@ const LOOKS = {
   Hotshark: { skin:'#c98d62', hair:'#141110', shirt:'#161616', pants:'#141414', shoes:'#1f1f1f', pose:'camera', acc:['afro','glasses','beard','print','watch','camera'] },
   Alex:     { skin:'#f1c2a4', hair:'#c9884a', shirt:'#1f3b3d', pants:'#232326', shoes:'#1a1a1a', pose:'sax', acc:['headphones','glasses','sax'], glass:'#2a2220', cups:'#151515' },
   Xodosu:   { skin:'#5a3521', hair:'#120e0c', shirt:'#2e3034', pants:'#121214', shoes:'#1a1a1a', pose:'bat', acc:['twists','headband','shortbeard','star','hoodie','bat'] },
-  'Sam S':  { skin:'#d9a47c', hair:'#e4d29a', shirt:'#f2f2ee', pants:'#1e1e20', shoes:'#b07a3a', pose:'call', acc:['shortbeard','logo','cargo','callphone'] },
+  Squidz:    { skin:'#d9a47c', hair:'#e4d29a', shirt:'#f2f2ee', pants:'#1e1e20', shoes:'#b07a3a', pose:'call', acc:['shortbeard','logo','cargo','callphone'] },
 };
 const SIT = { sipsit:1, sleep:1, guitar:1, typesit:1 };
 const CSS = `

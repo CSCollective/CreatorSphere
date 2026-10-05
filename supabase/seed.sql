@@ -19,7 +19,7 @@ insert into public.crew (name, status, bio, photo_url, sort) values
   ('Hotshark', 'Shooting everyone', 'Photographer shooting product, portrait and events, in the studio or on location.', 'assets/crew/hotshark.png', 5),
   ('Alex',     'Sax solo',          'Independent producer and saxophonist who records, mixes and masters.', 'assets/crew/alex.png', 6),
   ('Xodosu',   'Nets practice',     'App and web developer who ships fast and debugs faster.', 'assets/crew/xodosu.png', 7),
-  ('Sam S',    'On a call',         'Experienced marketer — campaigns, social and getting work in front of the right people.', 'assets/crew/sams.png', 8)
+  ('Squidz',   'Side quest in progress...', 'Marketing specialist helping businesses make sure their public image reflects the quality and value of what they offer.', 'assets/crew/sams.png', 8)
 on conflict do nothing;
 
 insert into public.crew_services (crew_id, service_id)
@@ -31,7 +31,7 @@ from (values
   ('Hotshark','photo'),
   ('Alex','audio'), ('Sam','audio'), ('Lukas','audio'),
   ('Lukas','eng'), ('Kylian','eng'), ('Josh','eng'),
-  ('Sam S','mkt')
+  ('Squidz','mkt')
 ) as v(crew_name, service_id)
 join public.crew c on c.name = v.crew_name
 on conflict do nothing;
@@ -114,3 +114,26 @@ select distinct ps.project_id, cs.crew_id
 from public.project_services ps join public.crew_services cs on cs.service_id = ps.service_id
 where not exists (select 1 from public.project_crew pc where pc.project_id = ps.project_id)
 on conflict do nothing;
+
+-- Squidz's crew brief (October 2026).
+update public.crew_services cs set capabilities = array['Marketing strategy','Websites & SEO','Branding','Email marketing','Sales materials','B2B marketing']
+from public.crew c where c.id = cs.crew_id and c.name = 'Squidz' and cs.service_id = 'mkt';
+
+update public.services set
+  blurb = 'Practical, results-focused marketing — combining strategy, websites, SEO, email, content and sales materials to help businesses grow.',
+  subs = array['Marketing strategy','Websites & SEO','Email marketing','Sales materials']
+where id = 'mkt';
+
+insert into public.projects (id, title, client, year, blurb, published, sort) values
+  ('vagabond-gym-website', 'Vagabond Gym Website', 'Vagabond Gym', '2025', 'Built Vagabond''s digital presence from launch, quickly reaching #1 in search rankings and converting searches into new members.', true, -1),
+  ('cbc-sales-materials', 'CBC Sales Materials', 'Chris Burrows Consulting', '2024', 'Built CBC''s website and sales materials, including presentations used in successful 6-figure US Department of Energy consultancy pitches.', true, 0)
+on conflict do nothing;
+insert into public.project_services (project_id, service_id) values ('vagabond-gym-website','mkt'), ('cbc-sales-materials','mkt') on conflict do nothing;
+insert into public.project_crew (project_id, crew_id)
+select v.id, c.id from (values ('vagabond-gym-website'), ('cbc-sales-materials')) v(id), public.crew c where c.name = 'Squidz' on conflict do nothing;
+
+insert into public.products (id, cat, name, price_amount, price_from, digital, blurb, published, sort) values
+  ('marketing-health-check', 'service', 'Marketing Health Check', 295, false, true,
+   'A practical review of your marketing, identifying what''s working, what isn''t, and where the biggest opportunities lie.', true, 18)
+on conflict do nothing;
+insert into public.product_makers (product_id, crew_id) select 'marketing-health-check', id from public.crew where name = 'Squidz' on conflict do nothing;
