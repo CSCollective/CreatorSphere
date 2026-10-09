@@ -205,11 +205,11 @@ input,textarea,select,button{font-family:inherit}
       <section style="padding:clamp(48px,8vw,110px) clamp(20px,4vw,48px) 0;border-bottom:2px solid #f4f3ef">
         <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:12px">
           <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase">The<br>crew</h1>
-          <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Currently on break — hover to wake them up</span>
+          <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">Currently on break — click anyone for their page</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end;margin-top:32px">
           <sc-for list="{{ crew }}" as="m" hint-placeholder-count="8">
-            <div onMouseEnter="{{ m.enter }}" onMouseLeave="{{ m.leave }}" style="position:relative;display:flex;flex-direction:column;align-items:center;z-index:{{ m.z }}">
+            <div onClick="{{ m.open }}" onMouseEnter="{{ m.enter }}" onMouseLeave="{{ m.leave }}" style="position:relative;cursor:pointer;display:flex;flex-direction:column;align-items:center;z-index:{{ m.z }}">
               <sc-if value="{{ m.pop }}" hint-placeholder-val="{{ false }}">
                 <div style="position:absolute;top:{{ m.popT }};bottom:{{ m.popB }};left:{{ m.popL }};right:{{ m.popR }};transform:translateX({{ m.popTx }});--tx:{{ m.popTx }};width:280px;background:#f4f3ef;color:#0b0b0a;border:2px solid #0b0b0a;box-shadow:8px 8px 0 {{ m.tint }};pointer-events:none;animation:cs-pop .22s cubic-bezier(.3,1.5,.5,1)">
                   <div style="position:relative;height:220px;border-bottom:2px solid #0b0b0a;overflow:hidden;background:#0b0b0a">
@@ -245,6 +245,120 @@ input,textarea,select,button{font-family:inherit}
         </div>
       </section>
 
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isMember }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <section style="background:{{ mb.tint }};color:#0b0b0a;border-bottom:2px solid #f4f3ef;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))">
+        <div style="padding:clamp(28px,4vw,48px);display:flex;flex-direction:column;gap:28px;justify-content:space-between;min-height:clamp(420px,46vw,560px)">
+          <span onClick="{{ goCrew }}" style="align-self:flex-start;cursor:pointer;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;padding:8px 10px;border:2px solid #0b0b0a" style-hover="background:#0b0b0a;color:#f4f3ef">← The crew</span>
+          <div>
+            <div style="display:flex;align-items:flex-end;gap:14px;margin-bottom:6px">
+              <blocky-dude name="{{ mb.name }}" scale="3.2" react="on"></blocky-dude>
+              <span style="margin-bottom:18px;padding:6px 9px;background:#0b0b0a;color:#f4f3ef;font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">{{ mb.status }}</span>
+            </div>
+            <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.86;letter-spacing:-.03em;text-transform:uppercase;overflow-wrap:anywhere">{{ mb.name }}</h1>
+            <p style="margin:22px 0 0;max-width:480px;font:500 18px/1.45 'Archivo',sans-serif;text-wrap:pretty">{{ mb.bio }}</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px">
+            <button onClick="{{ mb.book }}" style="cursor:pointer;padding:16px 24px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 15px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;box-shadow:6px 6px 0 #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:8px 8px 0 #f4f3ef">Book {{ mb.name }} →</button>
+            <span style="font:600 12px/1.3 'JetBrains Mono',monospace;text-transform:uppercase">{{ mb.summary }}</span>
+          </div>
+        </div>
+        <div style="position:relative;min-height:clamp(360px,46vw,560px);border-left:2px solid #0b0b0a;background:#0b0b0a">
+          <sc-if value="{{ mb.hasPhoto }}" hint-placeholder-val="{{ true }}">
+            <div role="img" aria-label="{{ mb.name }}" style="position:absolute;inset:0;background:{{ mb.photoBg }}"></div>
+          </sc-if>
+        </div>
+      </section>
+
+      <sc-if value="{{ mb.hasSvcs }}" hint-placeholder-val="{{ true }}">
+        <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));border-bottom:2px solid #f4f3ef">
+          <sc-for list="{{ mb.svcList }}" as="sv" hint-placeholder-count="2">
+            <div onClick="{{ sv.open }}" style="cursor:pointer;padding:26px clamp(20px,3vw,32px);border-right:2px solid #f4f3ef;display:flex;flex-direction:column;gap:12px" style-hover="background:#141413">
+              <span style="font:600 12px/1 'JetBrains Mono',monospace;color:{{ sv.tint }}">{{ sv.num }}</span>
+              <span style="font-weight:800;font-stretch:112%;font-size:22px;line-height:1.05;text-transform:uppercase;letter-spacing:-.01em">{{ sv.name }} →</span>
+              <div style="display:flex;flex-wrap:wrap;gap:6px">
+                <sc-for list="{{ sv.caps }}" as="cp" hint-placeholder-count="3">
+                  <span style="padding:5px 8px;border:2px solid {{ sv.tint }};color:{{ sv.tint }};font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ cp }}</span>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ mb.hasProjects }}" hint-placeholder-val="{{ true }}">
+        <section style="padding:clamp(40px,6vw,80px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:32px">
+            <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Previous<br>work</h2>
+            <span style="font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">{{ mb.projCount }}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:28px">
+            <sc-for list="{{ mb.projects }}" as="p" hint-placeholder-count="3">
+              <article style="border:2px solid #f4f3ef;background:#0b0b0a;display:flex;flex-direction:column">
+                <div style="position:relative;aspect-ratio:4/3;border-bottom:2px solid #f4f3ef;background:#161615">
+                  <sc-if value="{{ p.noPhoto }}" hint-placeholder-val="{{ true }}">
+                    <image-slot id="proj-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
+                  </sc-if>
+                  <sc-if value="{{ p.image }}" hint-placeholder-val="{{ false }}">
+                    <div role="img" aria-label="{{ p.title }}" style="position:absolute;inset:0;background:{{ p.photoBg }}"></div>
+                  </sc-if>
+                  <span style="position:absolute;top:12px;left:12px;padding:5px 8px;background:#0b0b0a;border:2px solid #f4f3ef;font:600 11px/1 'JetBrains Mono',monospace;pointer-events:none">{{ p.year }}</span>
+                </div>
+                <div style="padding:20px;display:flex;flex-direction:column;gap:12px;flex:1">
+                  <div style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">{{ p.client }}</div>
+                  <h3 style="margin:0;font-weight:800;font-stretch:112%;font-size:24px;line-height:1.05;text-transform:uppercase;letter-spacing:-.01em">{{ p.title }}</h3>
+                  <p style="margin:0;font:400 14px/1.5 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">{{ p.blurb }}</p>
+                  <div style="margin-top:auto;padding-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+                    <sc-for list="{{ p.tagList }}" as="t" hint-placeholder-count="2">
+                      <span onClick="{{ t.open }}" style="cursor:pointer;padding:5px 8px;background:{{ t.tint }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ t.label }}</span>
+                    </sc-for>
+                  </div>
+                  <sc-if value="{{ p.hasCrew }}" hint-placeholder-val="{{ false }}">
+                    <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:12px;border-top:2px solid #2a2a28">
+                      <span style="margin-right:2px;font:600 10px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">With</span>
+                      <sc-for list="{{ p.crewList }}" as="k" hint-placeholder-count="2">
+                        <span onClick="{{ k.go }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </article>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+
+      <sc-if value="{{ mb.hasProducts }}" hint-placeholder-val="{{ false }}">
+        <section style="padding:clamp(40px,6vw,80px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef">
+          <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px;margin-bottom:32px">
+            <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">In the<br>store</h2>
+            <span onClick="{{ goStore }}" style="cursor:pointer;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882" style-hover="color:#f4f3ef">See the whole store →</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:16px">
+            <sc-for list="{{ mb.products }}" as="rp" hint-placeholder-count="3">
+              <div onClick="{{ rp.view }}" style="cursor:pointer;display:flex;flex-direction:column;border:2px solid #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 {{ rp.tint }}">
+                <div style="position:relative;height:180px;border-bottom:2px solid #f4f3ef;background:#161615">
+                  <sc-if value="{{ rp.noPhoto }}" hint-placeholder-val="{{ true }}">
+                    <image-slot id="prod-{{ rp.id }}" shape="rect" placeholder="{{ rp.name }}"></image-slot>
+                  </sc-if>
+                  <sc-if value="{{ rp.photo }}" hint-placeholder-val="{{ false }}">
+                    <div role="img" aria-label="{{ rp.name }}" style="position:absolute;inset:0;background:{{ rp.photoBg }}"></div>
+                  </sc-if>
+                  <span style="position:absolute;top:10px;left:10px;padding:5px 8px;background:{{ rp.tint }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;pointer-events:none">{{ rp.catLabel }}</span>
+                </div>
+                <div style="flex:1;padding:16px;display:flex;flex-direction:column;gap:8px">
+                  <span style="font-weight:900;font-stretch:112%;font-size:19px;line-height:1.05;text-transform:uppercase">{{ rp.name }}</span>
+                  <p style="margin:0;font:400 14px/1.45 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">{{ rp.blurb }}</p>
+                  <span style="margin-top:auto;padding-top:8px;font-weight:900;font-size:17px">{{ rp.price }}</span>
+                </div>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
     </main>
   </sc-if>
 
@@ -618,7 +732,7 @@ input,textarea,select,button{font-family:inherit}
                   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:12px;border-top:2px solid #2a2a28">
                     <span style="margin-right:2px;font:600 10px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">By</span>
                     <sc-for list="{{ p.crewList }}" as="k" hint-placeholder-count="2">
-                      <span onClick="{{ goCrew }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
+                      <span onClick="{{ k.go }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
                     </sc-for>
                   </div>
                 </sc-if>
@@ -696,7 +810,7 @@ input,textarea,select,button{font-family:inherit}
           <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.88;letter-spacing:-.03em;text-transform:uppercase">Hey,<br>{{ pt.name }}</h1>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:12px">
-          <button onClick="{{ goCrew }}" style="cursor:pointer;padding:14px 18px;background:transparent;color:#0b0b0a;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="background:#0b0b0a;color:#f4f3ef">See my crew card</button>
+          <button onClick="{{ pt.viewPage }}" style="cursor:pointer;padding:14px 18px;background:transparent;color:#0b0b0a;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="background:#0b0b0a;color:#f4f3ef">See my page</button>
           <button onClick="{{ pt.logout }}" style="cursor:pointer;padding:14px 18px;background:#0b0b0a;color:#f4f3ef;border:2px solid #0b0b0a;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;box-shadow:5px 5px 0 #f4f3ef">Log out</button>
         </div>
       </section>
@@ -1073,6 +1187,8 @@ const defaultSpecs = (cat, digital) => (cat === 'build' ? [['Lead time','6–10 
   : cat === 'service' ? [['How it works','The maker gets in touch within 48 hours of your order to arrange it']]
   : digital ? [['Format', cat === 'soft' ? 'Instant download' : 'Digital download'],['Licence','Single user, free updates'],['Delivery','Link emailed straight after checkout']]
   : [['Made', cat === 'print' ? 'Printed to order in recycled PETG' : 'Made and packed by hand'],['Ships','3–5 working days'],['Shipping','£4.50, free over £50']]).map(([k, v]) => ({ k, v }));
+const slug = n => (n || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const CAPS = {};  // crew name -> { service id: [capability tags] }
 const NEW = { msg:'', confirm:false, dirty:false, busy:false };
 const productDraft = r => { const custom = (r.specs || []).length > 0;
   return { ...NEW, key:r.id, id:r.id, name:r.name, amount: r.price_amount == null ? '' : String(r.price_amount), from:!!r.price_from, cat:r.cat, digital:!!r.digital, blurb:r.blurb, description:r.description,
@@ -1163,7 +1279,7 @@ class Component extends DCLogic {
     const sb = window.sb; if (!sb) return this.setState({ data:'fail' });
     const [c, cs, p, pm, j, js, jc, sv, pc] = await Promise.all([
       sb.from('crew').select('id,name,status,bio,photo_url').order('sort'),
-      sb.from('crew_services').select('crew_id,service_id'),
+      sb.from('crew_services').select('crew_id,service_id,capabilities'),
       sb.from('products').select('id,cat,name,price_amount,price_from,digital,blurb,description,specs,images').order('sort'),
       sb.from('product_makers').select('product_id,crew_id'),
       sb.from('projects').select('id,title,client,year,blurb,image').order('sort'),
@@ -1179,6 +1295,8 @@ class Component extends DCLogic {
     const nameOf = Object.fromEntries(c.data.map(x => [x.id, x.name]));
     CREW.splice(0, CREW.length, ...c.data.map(x => ({ id:x.id, name:x.name, status:x.status, bio:x.bio, photo:x.photo_url || '' })));
     SVC.forEach(s => { s.members = c.data.filter(x => cs.data.some(r => r.crew_id === x.id && r.service_id === s.id)).map(x => x.name); });
+    Object.keys(CAPS).forEach(k => delete CAPS[k]);
+    cs.data.forEach(r => { const n = nameOf[r.crew_id]; if (n) (CAPS[n] = CAPS[n] || {})[r.service_id] = r.capabilities || []; });
     PRODUCTS.splice(0, PRODUCTS.length, ...p.data.filter(x => CATS[x.cat] && x.price_amount != null).map(x => ({ id:x.id, cat:x.cat, name:x.name, amt:Number(x.price_amount), price:priceText(Number(x.price_amount), x.price_from),
       digital:!!x.digital, blurb:x.blurb, description:x.description || '', specs:x.specs || [], images:x.images || [], photo:(x.images || [])[0] || '',
       makers: pm.data.filter(r => r.product_id === x.id).map(r => nameOf[r.crew_id]).filter(Boolean) })));
@@ -1331,7 +1449,7 @@ class Component extends DCLogic {
       bioCount: `${words(pf.bio)} words · aim for 12–18`,
       svcChips: SVC.map(s => { const on = pf.svcs.includes(s.id); return { label:s.name, tint:s.tint, bg: on ? s.tint : 'transparent', fg: on ? '#0b0b0a' : s.tint,
         toggle: () => setPf({ svcs: on ? pf.svcs.filter(x => x !== s.id) : [...pf.svcs, s.id] }) }; }),
-      save: () => this.saveProfile(), saveMsg:this.state.pfMsg, logout: () => this.logout(false),
+      save: () => this.saveProfile(), saveMsg:this.state.pfMsg, logout: () => this.logout(false), viewPage: () => this.goMember(m.name),
       addWork: fresh('works', { title:'', client:'', year:String(new Date().getFullYear()), blurb:'', image:'', services:[], crew:[m.id] }), noWorks: !this.state.works.length,
       works: this.state.works.map(l => { const { set, others, fld, base } = row('works', l, 'crew');
         return { ...base, title: l.title || 'Untitled project',
@@ -1378,7 +1496,7 @@ class Component extends DCLogic {
       note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : p.cat === 'service' ? 'The maker will be in touch within 48 hours to arrange it.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
       add: () => inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })),
       goCat: () => this.setState({ page:'store', storeCat:p.cat }),
-      makerCards: p.makers.map(n => { const m = CREW.find(x => x.name === n) || {}; return { name:n, photo:m.photo, bio:m.bio, go: () => this.go('crew') }; }),
+      makerCards: p.makers.map(n => { const m = CREW.find(x => x.name === n) || {}; return { name:n, photo:m.photo, bio:m.bio, go: () => this.goMember(n) }; }),
       related, hasRelated: related.length > 0 };
   }
   cartVals(){
@@ -1419,9 +1537,9 @@ class Component extends DCLogic {
       all.forEach(d => { const b = d.getBoundingClientRect(), dist = Math.hypot(this._mx-(b.left+b.width/2), this._my-(b.top+b.height*.55)), lim = Math.max(70, b.width*.6);
         if (dist < lim && dist/lim < bd) { bd = dist/lim; best = d; } });
       all.forEach(d => { const on = d === best ? 'on' : 'off'; if (d.getAttribute('react') !== on) d.setAttribute('react', on); }); }); };
-  componentDidMount(){ this.startWalkers(); this.loadData().then(() => this.restoreSession()); }
+  componentDidMount(){ this.startWalkers(); window.addEventListener('popstate', this.readHash); this.readHash(); this.loadData().then(() => this.restoreSession()); }
   componentDidUpdate(){ this.startWalkers(); }
-  componentWillUnmount(){ this._walkGen = (this._walkGen||0) + 1; }
+  componentWillUnmount(){ this._walkGen = (this._walkGen||0) + 1; window.removeEventListener('popstate', this.readHash); }
   tagDudes(){
     const root = this.heroRef.current; if (!root) return;
     root.querySelectorAll('blocky-dude:not([prop-only])').forEach(d => { const n = d.getAttribute('name');
@@ -1453,13 +1571,34 @@ class Component extends DCLogic {
     });
   }
   heroLeave = () => { const root = this.heroRef.current; if (root) root.querySelectorAll('blocky-dude').forEach(d => d.setAttribute('react','off')); };
-  go(page){ this.setState({ page, hover:null, filter:'all', navOpen:false }); window.scrollTo(0,0); }
+  go(page){ this.setState({ page, hover:null, filter:'all', navOpen:false }); window.scrollTo(0,0);
+    try { if (location.hash) history.pushState(null, '', location.pathname + location.search); } catch(e) {} }
+  // Crew pages get a shareable address: #crew/<name>.
+  goMember(name){ const id = slug(name); this.setState({ page:'member', member:id, hover:null, filter:'all', navOpen:false }); window.scrollTo(0,0);
+    try { if (location.hash !== '#crew/' + id) history.pushState(null, '', '#crew/' + id); } catch(e) {} }
+  readHash = () => { const m = /^#crew\/([a-z0-9-]+)$/.exec(location.hash);
+    if (m) this.setState({ page:'member', member:m[1], navOpen:false }); else if (this.state.page === 'member') this.setState({ page:'crew' }); };
+  memberVals(){
+    const m = CREW.find(c => slug(c.name) === this.state.member); if (!m) return {};
+    const svcs = SVC.filter(s => s.members.includes(m.name)), tint = svcs[0] ? svcs[0].tint : '#f4f3ef', caps = CAPS[m.name] || {};
+    const projects = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()].filter(p => (p.crew || []).includes(m.name)).map(p => { const others = p.crew.filter(n => n !== m.name);
+      return { ...p, ph:`${p.title.toLowerCase()} — project shot`, noPhoto: !p.image, photoBg: bgOf(p.image), hasCrew: others.length > 0,
+        tagList: p.tags.map(t => SVC.find(s => s.id === t)).filter(Boolean).map(s => ({ label:s.short, tint:s.tint, open: () => this.go(s.id) })),
+        crewList: others.map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo), go: () => this.goMember(n) })) }; });
+    const products = PRODUCTS.filter(p => p.makers.includes(m.name)).map(p => ({ ...p, noPhoto: !p.photo, photoBg: bgOf(p.photo), tint:`oklch(0.76 0.17 ${CATS[p.cat].hue})`, catLabel:CATS[p.cat].label, view: () => this.viewProduct(p.id) }));
+    const count = (n, w) => n ? `${n} ${w}${n === 1 ? '' : 's'}` : null;
+    return { name:m.name, status:m.status, bio:m.bio, tint, hasPhoto: !!m.photo, photoBg: bgOf(m.photo),
+      svcList: svcs.map(s => ({ name:s.name, num:s.num, tint:s.tint, caps: caps[s.id] || [], open: () => this.go(s.id) })), hasSvcs: svcs.length > 0,
+      projects, hasProjects: projects.length > 0, projCount: count(projects.length, 'project'), products, hasProducts: products.length > 0,
+      summary: [count(svcs.length, 'service'), count(projects.length, 'project'), count(products.length, 'store item')].filter(Boolean).join(' · '),
+      book: () => this.setState({ bookOpen:true, sent:false, crews:svcs.map(s => s.id) }) };
+  }
   openBook = () => this.setState(s => ({ bookOpen:true, sent:false, crews: s.page!=='home' ? [s.page] : [] }));
   renderVals() {
     const layout = this.props.layout ?? 'rows';
     const expand = this.props.expandHeight ?? 440;
     const logoShadow = this.props.logoShadow ?? true;
-    const { page, hover, filter } = this.state;
+    const { hover, filter } = this.state, mb = this.memberVals(), page = this.state.page === 'member' && !mb.name ? 'crew' : this.state.page;
     const byId = Object.fromEntries(SVC.map(s => [s.id, s]));
     const meC = this.state.me ? CREW.find(c => c.id === this.state.me) : null, goDoor = () => this.go(this.state.me ? 'portal' : 'door');
     const services = SVC.map(s => {
@@ -1498,7 +1637,7 @@ class Component extends DCLogic {
       ...p, ph: `${p.title.toLowerCase()} — project shot`,
       tagList: p.tags.map(t => ({ label: byId[t].short, tint: byId[t].tint })),
       noPhoto: !p.image, photoBg: bgOf(p.image), hasCrew: (p.crew || []).length > 0,
-      crewList: (p.crew || []).map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo) })),
+      crewList: (p.crew || []).map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo), go: () => this.goMember(n) })),
     }));
     const bookChips = SVC.map(s => {
       const on = this.state.crews.includes(s.id);
@@ -1511,7 +1650,7 @@ class Component extends DCLogic {
     const allProj = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()];
     const crew = CREW.map(m => { const svcs = SVC.filter(s => s.members.includes(m.name)), pop = pc && pc.name === m.name, al = pop ? pc.align : 'c';
       const mine = allProj.filter(p => (p.crew || []).includes(m.name));
-      return { ...m, hasWork: mine.length > 0, workLine: `${mine.length} project${mine.length === 1 ? '' : 's'} — ` + mine.slice(0, 3).map(p => p.title).join(', ') + (mine.length > 3 ? ` +${mine.length - 3} more` : ''), teamDots: svcs.map(s => s.tint), svcList: svcs.map(s => ({ name:s.name, tint:s.tint })), tint: svcs[0] ? svcs[0].tint : '#f4f3ef',
+      return { ...m, hasWork: mine.length > 0, workLine: `${mine.length} project${mine.length === 1 ? '' : 's'} — ` + mine.slice(0, 3).map(p => p.title).join(', ') + (mine.length > 3 ? ` +${mine.length - 3} more` : ''), open: () => this.goMember(m.name), teamDots: svcs.map(s => s.tint), svcList: svcs.map(s => ({ name:s.name, tint:s.tint })), tint: svcs[0] ? svcs[0].tint : '#f4f3ef',
         pop, z: pop ? 30 : 1, popL: al === 'r' ? 'auto' : (al === 'l' ? '0' : '50%'), popR: al === 'r' ? '0' : 'auto', popTx: al === 'c' ? '-50%' : '0', popT: pop && pc.down ? 'calc(100% - 8px)' : 'auto', popB: pop && pc.down ? 'auto' : 'calc(100% - 24px)',
         enter: e => { const r = e.currentTarget.getBoundingClientRect(), mid = (r.left + r.right) / 2; this.setState({ popCrew:{ name:m.name, down: r.top < 540, align: mid < 160 ? 'l' : (window.innerWidth - mid < 160 ? 'r' : 'c') } }); },
         leave: () => this.setState({ popCrew:null }) }; });
@@ -1523,7 +1662,8 @@ class Component extends DCLogic {
         ring: sel ? team.tint : 'transparent', lift: sel ? 'translateY(-4px)' : 'none' }; });
     return {
       crew, modalCrew,
-      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isCat: !['home','crew','about','store','product','door','portal'].includes(page), pd: this.productVals(),
+      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isMember: page === 'member', mb,
+      isCat: !['home','crew','about','store','product','door','portal','member'].includes(page), pd: this.productVals(),
       isDoor: page === 'door', isPortal: page === 'portal' && !!meC, door: this.doorVals(), pt: this.portalVals(meC),
       goDoor, doorLabel: meC ? 'Back office' : 'Back door', doorKey: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goDoor(); } },
       goStore: () => this.go('store'), navStore: (page === 'store' || page === 'product') ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
@@ -1532,12 +1672,12 @@ class Component extends DCLogic {
         return { label: id === 'all' ? 'All' : CATS[id].label, pick: () => this.setState({ storeCat:id }), bg: on ? t : 'transparent', fg: on ? '#0b0b0a' : t, bd: t }; }),
       products: PRODUCTS.filter(p => this.state.storeCat === 'all' || p.cat === this.state.storeCat).map(p => { const c = CATS[p.cat], inCart = this.state.cart.some(x => x.id === p.id), tint = `oklch(0.76 0.17 ${c.hue})`;
         return { ...p, noPhoto: !p.photo, photoBg: bgOf(p.photo), tint, catLabel: c.label, ph: p.name, cta: inCart ? 'In cart ✓' : c.cta, btnBg: inCart ? tint : '#f4f3ef',
-          makerList: p.makers.map(n => ({ name:n, photo:(CREW.find(m => m.name === n) || {}).photo, go: e => { e.stopPropagation(); this.go('crew'); } })),
+          makerList: p.makers.map(n => ({ name:n, photo:(CREW.find(m => m.name === n) || {}).photo, go: e => { e.stopPropagation(); this.goMember(n); } })),
           view: () => this.viewProduct(p.id),
           add: e => { if (e) e.stopPropagation(); inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })); } }; }), goAbout: () => this.go('about'),
       navAbout: page === 'about' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       heroRef: this.heroRef, heroMove: this.heroMove, heroLeave: this.heroLeave, goCrew: () => this.go('crew'),
-      navSvc: ['crew','about','store','product','door','portal'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      navSvc: ['crew','about','store','product','door','portal','member'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: (page === 'crew' || page === 'member') ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       svcCount: String(SVC.length).padStart(2, '0'),
       isRows: layout === 'rows', isCols: layout === 'columns',
       logoShadow, logoShadowColor: this.props.logoShadowColor ?? 'oklch(0.76 0.17 25)',
