@@ -101,6 +101,7 @@ input,textarea,select,button{font-family:inherit}
           <blocky-dude name="Kylian" scale="1.9" prop="bench" style="position:absolute;left:77%;bottom:29%;transform-origin:50% 100%" dim="0.18"></blocky-dude>
           <blocky-dude name="Sam" scale="1.91" prop="amp" style="position:absolute;left:55%;bottom:29%;transform-origin:50% 100%" dim="0.13"></blocky-dude>
           <blocky-dude name="Lukas" scale="2" pose="typesit" prop="desk" style="position:absolute;left:88%;bottom:24%;transform-origin:50% 100%" dim="0.1"></blocky-dude>
+          <blocky-dude name="Olly" scale="2.1" style="position:absolute;left:65%;bottom:19%;transform-origin:50% 100%" dim="0.06"></blocky-dude>
           <blocky-dude name="Squidz" scale="2.26" prop="board" prop-only="" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
           <blocky-dude name="Squidz" scale="2.26" data-walk="sams" style="position:absolute;left:75%;bottom:10%;transform-origin:50% 100%" dim="0.01"></blocky-dude>
           <blocky-dude name="Hotshark" scale="2.34" prop="softbox" prop-only="" style="position:absolute;left:50%;bottom:6%;transform-origin:50% 100%" dim="0"></blocky-dude>
@@ -114,7 +115,7 @@ input,textarea,select,button{font-family:inherit}
       </section>
 
       <div style="display:flex;align-items:center;justify-content:space-between;padding:0 clamp(20px,4vw,48px) 12px;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">
-        <span>Services / 07</span><span class="cs-hover">Hover to open — click to enter</span><span class="cs-tap">Tap to enter</span>
+        <span>Services / {{ svcCount }}</span><span class="cs-hover">Hover to open — click to enter</span><span class="cs-tap">Tap to enter</span>
       </div>
 
       <sc-if value="{{ isRows }}" hint-placeholder-val="{{ true }}">
@@ -190,10 +191,10 @@ input,textarea,select,button{font-family:inherit}
 
       <div style="overflow:hidden;border-bottom:2px solid #f4f3ef;padding:22px 0">
         <div style="display:flex;width:max-content;animation:cs-marq 60s linear infinite;will-change:transform;font-family:'Bungee Outline',sans-serif;font-size:44px;line-height:1;white-space:nowrap">
-          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
-          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
-          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
-          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦ VIDEO ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦ VIDEO ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦ VIDEO ✦</span>
+          <span style="flex:none;padding-right:48px">APPS ✦ CIRCUITS ✦ CAD ✦ PHOTO ✦ SOUND ✦ ENGINEERING ✦ MARKETING ✦ VIDEO ✦</span>
         </div>
       </div>
     </main>
@@ -555,7 +556,7 @@ input,textarea,select,button{font-family:inherit}
         <div style="padding:clamp(28px,4vw,48px);display:flex;flex-direction:column;gap:28px;justify-content:space-between;min-height:520px">
           <span onClick="{{ goHome }}" style="align-self:flex-start;cursor:pointer;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;padding:8px 10px;border:2px solid #0b0b0a" style-hover="background:#0b0b0a;color:#f4f3ef">← All services</span>
           <div>
-            <div style="font:600 14px/1 'JetBrains Mono',monospace;margin-bottom:14px">{{ cur.num }} / 07</div>
+            <div style="font:600 14px/1 'JetBrains Mono',monospace;margin-bottom:14px">{{ cur.num }} / {{ svcCount }}</div>
             <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(44px,7vw,110px);line-height:.86;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">{{ cur.name }}</h1>
             <p style="margin:22px 0 0;max-width:460px;font:500 18px/1.45 'Archivo',sans-serif;text-wrap:pretty">{{ cur.blurb }}</p>
           </div>
@@ -1168,11 +1169,12 @@ class Component extends DCLogic {
       sb.from('projects').select('id,title,client,year,blurb,image').order('sort'),
       sb.from('project_services').select('project_id,service_id'),
       sb.from('project_crew').select('project_id,crew_id'),
-      sb.from('services').select('id,blurb,subs'),
+      sb.from('services').select('id,name,short,hue,blurb,subs,image,credit,credit_href').order('sort'),
       sb.from('product_categories').select('id,label,hue,cta').order('sort'),
     ]);
     if ([c, cs, p, pm, j, js, jc, sv, pc].some(r => r.error) || !c.data.length) return this.setState({ data:'fail' });
-    sv.data.forEach(x => { const s = SVC.find(y => y.id === x.id); if (!s) return; if (x.blurb) s.blurb = x.blurb; if (x.subs && x.subs.length) s.subs = x.subs; });
+    if (sv.data.length) SVC.splice(0, SVC.length, ...sv.data.map((x, i) => ({ id:x.id, num:String(i + 1).padStart(2, '0'), name:x.name, short:x.short || x.name, members:[], hue:x.hue,
+      blurb:x.blurb, subs:x.subs || [], img:x.image, credit:x.credit, creditHref:x.credit_href, tint:`oklch(0.76 0.17 ${x.hue})`, ph:`${x.name.toLowerCase()} image` })));
     if (pc.data.length) { Object.keys(CATS).forEach(k => delete CATS[k]); pc.data.forEach(x => { CATS[x.id] = { label:x.label, hue:x.hue, cta:x.cta }; }); }
     const nameOf = Object.fromEntries(c.data.map(x => [x.id, x.name]));
     CREW.splice(0, CREW.length, ...c.data.map(x => ({ id:x.id, name:x.name, status:x.status, bio:x.bio, photo:x.photo_url || '' })));
@@ -1536,6 +1538,7 @@ class Component extends DCLogic {
       navAbout: page === 'about' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       heroRef: this.heroRef, heroMove: this.heroMove, heroLeave: this.heroLeave, goCrew: () => this.go('crew'),
       navSvc: ['crew','about','store','product','door','portal'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      svcCount: String(SVC.length).padStart(2, '0'),
       isRows: layout === 'rows', isCols: layout === 'columns',
       logoShadow, logoShadowColor: this.props.logoShadowColor ?? 'oklch(0.76 0.17 25)',
       services, cur: { ...cur, subList: cur.subs.map((l, i) => ({ label:l, n:`${cur.num}.${i+1}` })) },
