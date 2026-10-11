@@ -110,6 +110,8 @@ const CSS = `
 @keyframes zz{0%{opacity:0;transform:translate(0,0)}25%{opacity:1}100%{opacity:0;transform:translate(calc(var(--u)*4),calc(var(--u)*-8))}}
 @keyframes pop{0%{transform:scale(0)}70%{transform:scale(1.25)}100%{transform:scale(1)}}
 `;
+let SHEET = null;
+try { SHEET = new CSSStyleSheet(); SHEET.replaceSync(CSS); } catch(e) { SHEET = null; }
 class BlockyDude extends HTMLElement {
   static get observedAttributes(){ return ['name','scale','react','dim','pose','prop','walking','prop-only','tag-name','tag-svcs']; }
   constructor(){ super(); this.attachShadow({mode:'open'}); this._hover=false;
@@ -118,7 +120,10 @@ class BlockyDude extends HTMLElement {
   connectedCallback(){ this._build();
     if (!this._io && 'IntersectionObserver' in window) { this._io = new IntersectionObserver(([en]) => { this._vis = en.isIntersecting; if (this._stage) this._stage.classList.toggle('paused', !this._vis); }); this._io.observe(this); } }
   disconnectedCallback(){ if (this._io) { this._io.disconnect(); this._io = null; } }
-  attributeChangedCallback(n){ if(!this.shadowRoot.firstChild) return; (n==='react'||n==='walking') ? this._sync() : this._build(); }
+  attributeChangedCallback(n, was, now){ if (was === now || !this.shadowRoot.firstChild) return;
+    if (n==='react'||n==='walking') return this._sync();
+    if (this._queued) return; this._queued = true;
+    queueMicrotask(() => { this._queued = false; if (this.isConnected) this._build(); }); }
   _sync(){ if(!this._stage) return; this._stage.classList.toggle('react', this.getAttribute('react')==='on' || this._hover); this._stage.classList.toggle('walking', this.getAttribute('walking')==='on'); }
   _build(){
     const U = parseFloat(this.getAttribute('scale')) || 4;
@@ -196,7 +201,8 @@ class BlockyDude extends HTMLElement {
     if (has('phone')) bob.appendChild(box(3.4,4.6,.7,'#0b0b0a',0,-10.2,5.6));
     const bub = el('bubble'); bub.textContent='!';
     const z1 = el('zz'); z1.textContent='z'; const z2 = el('zz b'); z2.textContent='Z';
-    this.shadowRoot.innerHTML = `<style>:host{--u:${U}px;display:inline-block!important}${CSS}</style>`;
+    this.shadowRoot.innerHTML = `<style>:host{--u:${U}px;display:inline-block!important}${SHEET ? '' : CSS}</style>`;
+    if (SHEET && !this.shadowRoot.adoptedStyleSheets.length) this.shadowRoot.adoptedStyleSheets = [SHEET];
     const P = {
       desk: () => [box(15,1,7,'#5a3f28',0,-8.4,8), box(1,8,1,'#3a2a1c',-6.8,-4,5.2), box(1,8,1,'#3a2a1c',6.8,-4,5.2), box(1,8,1,'#3a2a1c',-6.8,-4,10.8), box(1,8,1,'#3a2a1c',6.8,-4,10.8), box(6.4,.4,4,'#c9c9cc',0,-9.1,7.4), box(6.4,4.4,.4,'#2a2a2e',0,-11.4,9.6), box(2,.6,.2,'oklch(0.76 0.17 25)',0,-11.4,9.85), box(1.4,1.8,1.4,'#d6322a',5,-9.8,7.6)],
       standdesk: () => [box(14,1,7,'#2a2a2e',0,-8.4,8), box(1,8,1,'#1a1a1a',-6.3,-4,5.2), box(1,8,1,'#1a1a1a',6.3,-4,5.2), box(1,8,1,'#1a1a1a',-6.3,-4,10.8), box(1,8,1,'#1a1a1a',6.3,-4,10.8), box(7,.4,2.6,'#3a3a3e',0,-9.1,6.6), box(9,5.4,.5,'#111',0,-13.6,10), box(.8,3,.8,'#222',0,-10.4,10), box(3,.4,.2,'oklch(0.76 0.17 25)',-1.5,-14.6,10.3), box(4,.4,.2,'oklch(0.76 0.17 210)',-1,-13.4,10.3), box(2,.4,.2,'oklch(0.76 0.17 150)',-2,-12.2,10.3)],
@@ -214,6 +220,7 @@ class BlockyDude extends HTMLElement {
       let svcs = []; try { svcs = JSON.parse(this.getAttribute('tag-svcs') || '[]'); } catch(e) {}
       svcs.forEach(([n,c]) => { const i = document.createElement('i'); i.textContent = n; i.style.background = c; row.appendChild(i); });
       if (svcs[0]) tag.style.setProperty('--tag-c', svcs[0][1]); tag.append(b, row); }
+    stage.querySelectorAll('.f.bk,.f.lf').forEach(f => { if (!f.closest('.legL,.legR,.armL,.armR')) f.remove(); });
     this.shadowRoot.append(stage, bub, z1, z2); if (tag) this.shadowRoot.appendChild(tag);
     this._stage = stage; if (this._vis === false) stage.classList.add('paused'); this._sync();
   }
