@@ -1,0 +1,784 @@
+// Claude Workbench UI. Plain JS, no build step. All text is inserted with textContent (never innerHTML).
+
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === "class") el.className = v;
+    else if (k === "style") el.style.cssText = v;
+    else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
+    else if (k === "value") el.value = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null && k !== false) el.append(k.nodeType ? k : document.createTextNode(String(k)));
+  return el;
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch("/api" + path, {
+    method: opts.method || "GET",
+    headers: opts.body ? { "content-type": "application/json" } : undefined,
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = "none"), 5000);
+}
+const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
+
+const state = { projects: [], templates: [], chats: new Map(), previewTimers: new Map() };
+const store = {
+  get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
+  set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+};
+
+// ---------- routing ----------
+const route = () => {
+  const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  if (p[0] === "p" && p[1]) return { project: p[1], view: p[2] || "overview" };
+  if (p[0] === "settings") return { project: null, view: "settings" };
+  return { project: null, view: "home" };
+};
+const go = (project, view) => { location.hash = project ? `#/p/${encodeURIComponent(project)}/${view}` : view === "settings" ? "#/settings" : "#/"; };
+
+async function refreshProjects() { state.projects = await api("/projects"); }
+
+async function render() {
+  const r = route();
+  stopPolling();
+  try { await refreshProjects(); } catch (e) { toast(e.message); }
+  const proj = state.projects.find((p) => p.name === r.project);
+  if (r.project && !proj) return go(null, "home");
+  renderSidebar(r, proj);
+  const main = $("#main");
+  main.replaceChildren();
+  const views = { home: viewHome, settings: viewSettings, overview: viewOverview, chat: viewChat, design: viewDesign, git: viewGit, links: viewLinks, agents: viewAgents, db: viewDb, diagrams: viewDiagrams, device: viewDevice };
+  try { await views[r.view](main, proj); } catch (e) { main.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+}
+window.addEventListener("hashchange", render);
+
+const NAV = [
+  ["BUILD"], ["overview", "Overview", "Stack, structure"], ["chat", "Chat + preview", "Ask Claude, see it live"], ["device", "Emulator", "Android build and run"], ["design", "Design", "Mock-ups Claude makes"],
+  ["CODE"], ["git", "Git", "Commit, branch, merge"], ["diagrams", "Diagrams", "How it fits together"],
+  ["DATA AND CLOUD"], ["db", "Database", "Tables and SQL"],
+  ["SETUP"], ["links", "Project links", "GitHub, Supabase, Cloudflare"], ["agents", "Agents and skills", "Reusable helpers"],
+];
+function renderSidebar(r, proj) {
+  const s = $("#sidebar");
+  s.replaceChildren(h("div", { class: "brand" }, "> workbench_"));
+  if (!proj) {
+    s.append(h("button", { class: "nav" + (r.view === "home" ? " on" : ""), onclick: () => go(null, "home") }, "All projects"));
+  } else {
+    s.append(
+      h("div", { class: "card", style: "padding:10px" },
+        h("div", { class: "lbl", style: "margin:0" }, "Current project"),
+        h("b", {}, proj.name),
+        h("div", { class: "hint mono" }, [proj.stack, proj.branch].filter(Boolean).join(" · ")),
+        h("button", { style: "margin-top:8px;min-height:32px;width:100%", onclick: () => go(null, "home") }, "⇄ switch project")),
+    );
+    for (const row of NAV) {
+      if (row.length === 1) { s.append(h("div", { class: "lbl" }, row[0])); continue; }
+      s.append(h("a", { class: "nav" + (r.view === row[0] ? " on" : ""), href: `#/p/${encodeURIComponent(proj.name)}/${row[0]}` }, row[1], h("small", {}, row[2])));
+    }
+  }
+  s.append(h("div", { style: "flex:1" }), h("div", { class: "lbl" }, "Account · all projects"),
+    h("a", { class: "nav" + (r.view === "settings" ? " on" : ""), href: "#/settings" }, "Settings", h("small", {}, "System check, defaults")));
+}
+
+const topbar = (proj, section, extra) =>
+  h("div", { class: "top" }, h("div", { class: "crumb" }, proj ? h("span", {}, proj.name, " / ", h("b", {}, section)) : h("b", {}, section)),
+    h("div", { style: "flex:1" }), extra);
+
+// ---------- home ----------
+async function viewHome(main) {
+  if (!state.templates.length) state.templates = await api("/templates");
+  main.append(topbar(null, "All projects"), h("div", { class: "pad" },
+    h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Your projects"), h("p", { class: "hint" }, "Pick one to work on it. Everything you see after that belongs to that project only.")),
+      h("button", { class: "go", onclick: openNewDialog }, "+ new project from template"),
+      h("button", { onclick: openExistingDialog }, "open existing folder")),
+    state.projects.length
+      ? h("div", { class: "grid" }, state.projects.map((p) => h("button", { class: "proj-card", onclick: () => go(p.name, "overview") },
+          h("b", {}, p.name), h("span", { class: "hint mono" }, p.tags.join(" · ") || p.stack), h("span", { class: "hint mono" }, p.branch ? "branch " + p.branch : "no git yet"))))
+      : h("div", { class: "card" }, h("b", {}, "No projects yet"), h("p", { class: "hint" }, "Start from a template, or open a folder you already have and Claude will analyse it.")),
+    h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "How it works"),
+      h("ol", { class: "hint", style: "margin:0;padding-left:18px;line-height:1.8" },
+        h("li", {}, "Pick or create a project."), h("li", {}, "Ask Claude in plain language what you want built."),
+        h("li", {}, "Watch the live preview update."), h("li", {}, "Review the changes, commit and push.")))));
+}
+
+function openNewDialog() {
+  let tpl = state.templates[0]?.id;
+  const err = h("p", { class: "err" });
+  const name = h("input", { placeholder: "my-app", pattern: "[a-zA-Z0-9][a-zA-Z0-9._-]*", required: true });
+  const grid = h("div", { class: "tpl" });
+  const draw = () => grid.replaceChildren(...state.templates.map((t) => h("button", { type: "button", class: t.id === tpl ? "on" : "", onclick: () => { tpl = t.id; draw(); } }, t.label)));
+  draw();
+  const dlg = h("dialog", {}, h("h2", {}, "New project"),
+    h("form", { method: "dialog", style: "display:flex;flex-direction:column;gap:12px;margin-top:12px", onsubmit: (e) => e.preventDefault() },
+      h("label", {}, "NAME", name), h("label", {}, "TEMPLATE", grid), err,
+      h("div", { class: "row", style: "justify-content:flex-end" },
+        h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"),
+        h("button", { class: "go", type: "button", onclick: async () => {
+          try { const p = await api("/projects", { method: "POST", body: { name: name.value.trim(), template: tpl } }); dlg.close(); go(p.name, "chat"); }
+          catch (e) { err.textContent = e.message; }
+        } }, "Create"))));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); dlg.showModal(); name.focus();
+}
+function openExistingDialog() {
+  const err = h("p", { class: "err" });
+  const pth = h("input", { placeholder: "/Users/you/code/my-app   or   C:\\Users\\you\\code\\my-app" });
+  const dlg = h("dialog", {}, h("h2", {}, "Open an existing folder"),
+    h("p", { class: "hint" }, "Nothing is changed. Claude reads the project and builds an overview."),
+    h("div", { style: "display:flex;flex-direction:column;gap:12px;margin-top:12px" }, h("label", {}, "FOLDER PATH", pth), err,
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => dlg.close() }, "Cancel"),
+        h("button", { class: "go", onclick: async () => {
+          try { const p = await api("/projects/open", { method: "POST", body: { path: pth.value.trim() } }); dlg.close(); go(p.name, "overview"); }
+          catch (e) { err.textContent = e.message; }
+        } }, "Open"))));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); dlg.showModal(); pth.focus();
+}
+
+// ---------- overview ----------
+function treeText(nodes, prefix = "") {
+  return nodes.map((n, i) => {
+    const last = i === nodes.length - 1;
+    const line = prefix + (last ? "└─ " : "├─ ") + n.name + (n.dir ? "/" : "");
+    return [line, ...(n.children?.length ? [treeText(n.children, prefix + (last ? "   " : "│  "))] : [])].join("\n");
+  }).join("\n");
+}
+async function viewOverview(main, proj) {
+  const o = await api(`/projects/${proj.name}/overview`);
+  const out = h("div", { class: "ai-msg" }, "");
+  const status = h("div", { class: "hint mono" });
+  const askClaude = async (prompt, mode, label) => {
+    status.textContent = label + "…";
+    out.textContent = "";
+    await streamChat(proj.name, prompt, { mode, onText: (t) => (out.textContent += t), session: false });
+    status.textContent = "";
+    if (mode !== "plan") go(proj.name, "overview");
+  };
+  main.append(topbar(proj, "Overview"), h("div", { class: "pad" },
+    h("div", { class: "card row" },
+      h("div", { class: "grow" }, h("h1", {}, proj.name), h("p", { class: "hint mono" }, o.path)),
+      h("div", { class: "row" }, (o.stack.tags.length ? o.stack.tags : ["Unknown stack"]).map((t) => h("span", { class: "chip" }, t)))),
+    h("div", { class: "split" },
+      h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Structure"), h("div", { class: "tree" }, proj.name + "/\n" + treeText(o.tree)),
+        h("p", { class: "hint mono" }, `${o.files}${o.files >= 5000 ? "+" : ""} files · ${o.branches} branches · last commit ${o.lastCommit || "n/a"}`)),
+      h("div", { style: "display:flex;flex-direction:column;gap:12px" },
+        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Ask Claude"),
+          h("button", { class: "ai", onclick: guard(() => askClaude("Read-only analysis. Summarise this project: what it does, the architecture, key modules, how to run and test it, and any risks or technical debt. Be concise and concrete. Do not modify anything.", "plan", "Analysing")) }, "✦ analyse this project"),
+          status, out),
+        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px;" + (o.claudeMd ? "" : "border-color:var(--green)") },
+          h("div", { class: "lbl", style: "margin-top:0" }, "CLAUDE.md"),
+          h("p", { class: "hint" }, o.claudeMd ? "Found. Claude reads it at the start of every session." : "None found. Create one so every session starts knowing the architecture and run commands."),
+          !o.claudeMd && h("button", { class: "go", onclick: guard(() => askClaude("Analyse this project and create a concise CLAUDE.md at the project root containing: purpose, tech stack, folder structure, how to run/test/build, and coding conventions you can observe. Only create that one file.", "acceptEdits", "Creating CLAUDE.md")) }, "create CLAUDE.md")),
+        h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Detected"),
+          h("p", { class: "hint mono", style: "line-height:1.8" }, `Preview: ${o.preview.kind === "android" ? "Android emulator (not in this version)" : o.preview.command || o.preview.kind}`, h("br"), `Agents: ${o.agents} · Skills: ${o.skills}`))))));
+}
+
+// ---------- chat core ----------
+async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", onText, onTool, onDone, session = true } = {}) {
+  const key = "session:" + project;
+  const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ project, prompt, agent, permissionMode: mode, sessionId: session ? store.get(key, "") : "" }) });
+  if (!res.ok) { toast((await res.json().catch(() => ({}))).error || "Chat failed"); return; }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "", sawText = false;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
+      if (!chunk.startsWith("data: ")) continue;
+      let ev; try { ev = JSON.parse(chunk.slice(6)); } catch { continue; }
+      if (ev.session_id && session) store.set(key, ev.session_id);
+      if (ev.type === "assistant") {
+        for (const b of ev.message?.content || []) {
+          if (b.type === "text" && b.text) { sawText = true; onText?.(b.text + "\n"); }
+          if (b.type === "tool_use") onTool?.(b);
+        }
+      } else if (ev.type === "result") {
+        if (ev.is_error && !sawText) onText?.(String(ev.result || "Claude reported an error.") + "\n");
+        onDone?.(ev);
+      } else if (ev.type === "fatal") { onText?.(ev.text + "\n"); }
+      else if (ev.type === "stderr" && /error|login|auth/i.test(ev.text)) { onText?.(ev.text); }
+    }
+  }
+}
+const toolLine = (b) => {
+  const i = b.input || {};
+  const target = i.file_path || i.path || i.command || i.pattern || i.description || i.url || "";
+  return h("div", { class: "tool" }, h("b", { style: "color:" + (/Edit|Write/.test(b.name) ? "var(--blue)" : /Bash/.test(b.name) ? "#bc8cff" : "var(--amber)") }, b.name.toUpperCase()), h("span", {}, String(target).slice(0, 200)));
+};
+
+// ---------- chat + preview ----------
+async function viewChat(main, proj) {
+  const agents = await api(`/projects/${proj.name}/agents`);
+  let chat = state.chats.get(proj.name);
+  if (!chat) { chat = h("div", { class: "msgs" }); state.chats.set(proj.name, chat); }
+  const prompt = h("textarea", { rows: 2, placeholder: "Describe what you want. Claude will read your project and make the changes." });
+  const mode = h("select", { style: "width:auto" }, [["acceptEdits", "Edit files automatically"], ["plan", "Plan first, change nothing"], ["default", "Ask before each change"]].map(([v, t]) => h("option", { value: v }, t)));
+  mode.value = store.get("mode", "acceptEdits"); mode.onchange = () => store.set("mode", mode.value);
+  const agent = h("select", { style: "width:auto" }, h("option", { value: "" }, "Claude (default)"), agents.map((a) => h("option", { value: a.name }, a.name)));
+  const send = h("button", { class: "go", style: "margin-left:auto;padding:10px 22px" }, "send");
+  const review = h("span");
+
+  const submit = guard(async () => {
+    const text = prompt.value.trim();
+    if (!text || send.disabled) return;
+    prompt.value = ""; send.disabled = true; send.textContent = "working…";
+    chat.append(h("div", { class: "me" }, text));
+    const reply = h("div", { class: "ai-msg" });
+    chat.append(reply);
+    const scroll = () => (chat.scrollTop = chat.scrollHeight);
+    await streamChat(proj.name, text, {
+      mode: mode.value, agent: agent.value,
+      onText: (t) => { reply.textContent += t; scroll(); },
+      onTool: (b) => { chat.insertBefore(toolLine(b), reply); scroll(); },
+      onDone: (ev) => { if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
+    });
+    send.disabled = false; send.textContent = "send";
+    const st = await api(`/projects/${proj.name}/git/status`).catch(() => null);
+    const n = st?.repo ? st.staged.length + st.unstaged.length : 0;
+    review.replaceChildren(n ? h("a", { class: "btn go", href: `#/p/${encodeURIComponent(proj.name)}/git` }, `review ${n} change${n > 1 ? "s" : ""} →`) : "");
+    scroll();
+  });
+  send.onclick = submit;
+  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+
+  const sug = ["Explain this project", "Fix the failing build", "Add a new screen", "Write tests"].map((t) => h("button", { class: "sg", onclick: () => { prompt.value = t; prompt.focus(); } }, t));
+  const newSession = h("button", { onclick: () => { store.set("session:" + proj.name, ""); chat.append(h("div", { class: "hint mono" }, "— new session —")); } }, "+ new session");
+
+  main.append(topbar(proj, "Chat + preview"), h("div", { class: "chatwrap" },
+    h("section", { class: "chatcol" }, h("div", { class: "row" }, newSession, h("span", { class: "hint mono", style: "margin-left:auto" }, "this project only")),
+      chat, review, h("div", { class: "row" }, sug),
+      h("div", { class: "composer" }, prompt, h("div", { class: "row" }, mode, agent, send))),
+    previewPane(proj)));
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function previewPane(proj) {
+  const frameWrap = h("div", { style: "display:flex;flex-direction:column;align-items:stretch" });
+  const log = h("div", { class: "console" }, "Press “start preview” to run your project.");
+  const urlLine = h("div", { class: "hint mono" });
+  let device = store.get("device", "phone"), url = null, running = false;
+  const startBtn = h("button", { class: "go" }, "start preview");
+  const stopBtn = h("button", {}, "stop");
+  const reload = h("button", {}, "refresh");
+  const devs = h("div", { class: "tabs" });
+  const drawDevs = () => devs.replaceChildren(...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)));
+  const drawFrame = () => {
+    frameWrap.replaceChildren(url
+      ? h("iframe", { class: "frame " + device, src: url, title: "Live preview" })
+      : h("div", { class: "card hint", style: "text-align:center;padding:40px 16px" }, running ? "Starting… waiting for the dev server to report its address." : "Preview is stopped."));
+  };
+  const apply = (s) => {
+    running = s.running;
+    const changed = s.url !== url;
+    url = s.url;
+    urlLine.textContent = (s.plan.command ? "$ " + s.plan.command : s.plan.kind === "static" ? "static site" : "") + (s.expo ? "   ·   Expo Go on your phone: " + s.expo : "");
+    log.textContent = s.log.length ? s.log.join("\n") : (s.plan.kind === "none" ? "No dev command found. Set one in Project links." : log.textContent);
+    log.scrollTop = log.scrollHeight;
+    startBtn.disabled = s.running; stopBtn.disabled = !s.running;
+    if (changed || !frameWrap.firstChild) drawFrame();
+  };
+  const poll = async () => { try { apply(await api(`/projects/${proj.name}/preview`)); } catch {} };
+  startBtn.onclick = guard(async () => { apply(await api(`/projects/${proj.name}/preview/start`, { method: "POST", body: {} })); startPolling(poll); });
+  stopBtn.onclick = guard(async () => { await api(`/projects/${proj.name}/preview/stop`, { method: "POST", body: {} }); url = null; await poll(); });
+  reload.onclick = () => { const f = $("iframe.frame"); if (f) f.src = f.src; };
+  drawDevs(); drawFrame(); poll().then(() => { if (running) startPolling(poll); });
+  return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
+    h("div", { class: "row" }, startBtn, stopBtn, reload, url && h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "open in tab")), urlLine, frameWrap,
+    h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
+}
+let pollId = null;
+const intervals = [];
+function startPolling(fn) { if (pollId) clearInterval(pollId); pollId = setInterval(fn, 1500); }
+function stopPolling() { if (pollId) clearInterval(pollId); pollId = null; while (intervals.length) clearInterval(intervals.pop()); abortStreams(); }
+
+// ---------- design ----------
+async function viewDesign(main, proj) {
+  const designs = await api(`/projects/${proj.name}/designs`);
+  const brief = h("textarea", { rows: 3, placeholder: "A settings screen with a dark mode toggle, three sections, and a clean modern look" });
+  const status = h("div", { class: "hint mono" });
+  const viewer = h("div", {});
+  let current = designs[0]?.file;
+  const show = (file) => { current = file; viewer.replaceChildren(file
+    ? h("div", { style: "display:flex;flex-direction:column;gap:6px" }, h("div", { class: "row" }, h("span", { class: "mono hint" }, "design/" + file), h("a", { class: "btn", style: "margin-left:auto", href: `/d/${encodeURIComponent(proj.name)}/${encodeURIComponent(file)}`, target: "_blank", rel: "noopener" }, "open in tab")),
+        h("iframe", { src: `/d/${encodeURIComponent(proj.name)}/${encodeURIComponent(file)}?t=${Date.now()}`, sandbox: "allow-scripts", title: "Design preview", style: "width:100%;height:560px;border:1px solid var(--line);border-radius:8px;background:#fff" }))
+    : h("div", { class: "card hint", style: "text-align:center;padding:40px" }, "No designs yet. Describe one above.")); };
+  const list = h("div", { class: "row" });
+  const drawList = (ds) => list.replaceChildren(...ds.map((d) => h("button", { class: "tab" + (d.file === current ? " on" : ""), onclick: () => { show(d.file); drawList(ds); } }, d.file)));
+  const makeIt = guard(async () => {
+    const text = brief.value.trim(); if (!text) return;
+    status.textContent = "Claude is designing…";
+    const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "design";
+    await streamChat(proj.name, `Design request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html (inline CSS and JS, no build step, no external scripts; Google Fonts links are fine). Make it responsive, polished and accessible, using realistic content. Create only that file and change nothing else.`,
+      { mode: "acceptEdits", session: false, onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
+    const ds = await api(`/projects/${proj.name}/designs`);
+    status.textContent = ds.length ? "Done." : "Claude did not create a file. Try again.";
+    if (ds.length) { show(ds[0].file); drawList(ds); }
+  });
+  const embedIn = h("input", { placeholder: "paste a published design's embed link or <iframe> code" });
+  const embedBox = h("div", {});
+  const embedGo = () => {
+    const m = embedIn.value.match(/src=["']([^"']+)["']/) || [null, embedIn.value.trim()];
+    if (!/^https:\/\//.test(m[1] || "")) return toast("Paste an https:// link or iframe code.");
+    embedBox.replaceChildren(h("iframe", { src: m[1], title: "Embedded published design", referrerpolicy: "no-referrer", style: "width:100%;height:520px;border:1px solid var(--line);border-radius:8px;background:#fff" }),
+      h("p", { class: "hint" }, "Blank? The design's allowed domains probably don't include localhost:4777. Published designs are public."));
+  };
+  let tab = "mine";
+  const body = h("div", { style: "display:flex;flex-direction:column;gap:12px" });
+  const tabs = h("div", { class: "tabs" });
+  const drawTabs = () => {
+    tabs.replaceChildren(...[["mine", "designs for this project"], ["embed", "paste an embed link"], ["editor", "Claude Design editor"]].map(([k, t]) => h("button", { class: "tab" + (k === tab ? " on" : ""), onclick: () => { tab = k; drawTabs(); } }, t)));
+    body.replaceChildren(tab === "mine" ? h("div", { style: "display:flex;flex-direction:column;gap:12px" }, list, viewer)
+      : tab === "embed" ? h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("div", { class: "row" }, h("div", { class: "grow" }, embedIn), h("button", { class: "go", onclick: embedGo }, "show")), embedBox)
+      : h("div", { class: "card", style: "display:flex;flex-direction:column;gap:10px" }, h("b", {}, "The full Claude Design editor opens in its own window"),
+          h("p", { class: "hint" }, "claude.ai doesn't allow its editor to be shown inside another page, so the workbench can't frame it. Open it beside the workbench, then bring finished designs back as files or published links."),
+          h("div", { class: "row" }, h("button", { class: "go", onclick: () => window.open("https://claude.ai/design", "claude-design", "popup,width=1100,height=900") }, "open side window"), h("a", { class: "btn", href: "https://claude.ai/design", target: "_blank", rel: "noopener" }, "new tab"))));
+  };
+  show(current); drawList(designs); drawTabs();
+  main.append(topbar(proj, "Design"), h("div", { class: "pad" },
+    h("div", { class: "card", style: "border-color:var(--green);display:flex;flex-direction:column;gap:10px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Ask Claude to design it"), brief,
+      h("div", { class: "row" }, h("span", { class: "hint grow" }, "Saved privately as an HTML file in the project's design folder."), h("button", { class: "go", onclick: makeIt }, "✦ design it")), status),
+    tabs, body,
+    h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Use a design in the app"),
+      h("p", { class: "hint" }, "Happy with one? Ask Claude to turn it into a real screen."),
+      h("button", { class: "ai", onclick: () => { store.set("draft:" + proj.name, `Convert design/${current || "the latest design"} into a real screen in this project using its existing stack and conventions.`); go(proj.name, "chat"); } }, "✦ convert to a screen in chat"))));
+}
+
+// ---------- git ----------
+async function viewGit(main, proj) {
+  const base = `/projects/${proj.name}/git`;
+  const st = await api(base + "/status");
+  if (!st.repo) {
+    main.append(topbar(proj, "Git"), h("div", { class: "pad" }, h("div", { class: "card" }, h("b", {}, "This folder isn't a git repository yet."), h("p", { class: "hint" }, "Ask Claude in chat to run “git init and make a first commit”, or run it yourself in a terminal."))));
+    return;
+  }
+  const [branches, log] = await Promise.all([api(base + "/branches"), api(base + "/log")]);
+  const gh = st.remote || (await api(`/projects/${proj.name}/links`).catch(() => ({}))).githubRepo ? await api(`/projects/${proj.name}/github`).catch(() => null) : null;
+  const draftPr = guard(async () => {
+    const status = h("div", { class: "hint mono" }, "Claude is reading the branch…"); let out = "";
+    const title = h("input"), bodyT = h("textarea", { rows: 8 });
+    const dlg = h("dialog", {}, h("h2", {}, "Draft pull request"), h("div", { style: "display:flex;flex-direction:column;gap:10px;margin-top:10px" }, status, h("label", {}, "TITLE", title), h("label", {}, "DESCRIPTION", bodyT),
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => dlg.close() }, "Close"),
+        h("button", { class: "go", onclick: guard(async () => { const r = await api(`/projects/${proj.name}/github/pr`, { method: "POST", body: { head: st.branch, base: branches.find((b) => b.name === "main") ? "main" : branches.find((b) => b.name === "master")?.name || "main", title: title.value, body: bodyT.value, draft: true } }); dlg.close(); toast("Draft PR #" + r.number + " created"); window.open(r.url, "_blank", "noopener"); }) }, "create draft on GitHub"))));
+    dlg.addEventListener("close", () => dlg.remove()); document.body.append(dlg); dlg.showModal();
+    await streamChat(proj.name, "Look at the commits and diff on this branch compared with main (git log main..HEAD, git diff main...HEAD). Reply with the first line as a short pull request title, then a blank line, then a markdown description with Summary, Test plan and Risks. No code fences. Do not modify files.", { mode: "plan", session: false, onText: (t) => (out += t) });
+    const [t1, ...rest] = out.trim().split("\n"); title.value = t1.replace(/^#+\s*/, ""); bodyT.value = rest.join("\n").trim(); status.textContent = "Review and edit, then create.";
+  });
+  const act = (name, body = {}) => guard(async () => { const r = await api(`${base}/${name}`, { method: "POST", body }); if (r.output) toast((r.ok ? "" : "Problem: ") + r.output.slice(0, 600)); await render(); });
+  const diffBox = h("div", { class: "diff" }, h("div", { class: "h" }, "Select a file to see what changed."));
+  let sel = null;
+  const showDiff = guard(async (f, staged) => {
+    sel = f;
+    const d = await api(`${base}/diff?file=${encodeURIComponent(f)}${staged ? "&staged=1" : ""}`);
+    diffBox.replaceChildren(...(d.diff || "(no textual changes)").split("\n").map((l) => h("div", { class: l.startsWith("+") && !l.startsWith("+++") ? "a" : l.startsWith("-") && !l.startsWith("---") ? "d" : l.startsWith("@@") ? "h" : "" }, l || " ")));
+  });
+  const colour = { M: "var(--amber)", A: "var(--green)", D: "var(--red)", R: "var(--blue)", U: "var(--red)" };
+  const fileRow = (f, staged) => h("div", { class: "file", onclick: () => showDiff(f.file, staged) }, h("b", { style: "color:" + (colour[f.code] || "var(--mute)") }, f.code), h("span", { style: "overflow:hidden;text-overflow:ellipsis" }, f.file),
+    h("button", { style: "margin-left:auto;min-height:28px;padding:2px 8px", onclick: (e) => { e.stopPropagation(); act(staged ? "unstage" : "stage", { files: [f.file] })(); } }, staged ? "unstage" : "stage"));
+  const msg = h("textarea", { rows: 3, placeholder: "Describe this change in one line" });
+  const msgStatus = h("span", { class: "hint mono" });
+  const writeMsg = guard(async () => {
+    msgStatus.textContent = "Claude is reading the staged changes…"; let out = "";
+    await streamChat(proj.name, "Look at the STAGED git changes (git diff --cached) and reply with ONLY a single conventional-commit style message, no quotes, no explanation. Do not modify any files.", { mode: "plan", session: false, onText: (t) => (out += t) });
+    msg.value = out.trim().replace(/^["'`]+|["'`]+$/g, ""); msgStatus.textContent = "";
+  });
+  const newBranch = h("input", { placeholder: "new-branch-name", style: "flex:1 1 140px" });
+  const mergeSel = h("select", {}, branches.filter((b) => !b.current).map((b) => h("option", {}, b.name)));
+  const step = (n, t, on) => h("div", { class: "row mono", style: "gap:8px;font-size:12px;color:" + (on ? "var(--text)" : "var(--mute)") }, h("span", { style: `width:22px;height:22px;border-radius:11px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;${on ? "background:var(--go);border-color:var(--go);color:#fff" : ""}` }, n), t);
+
+  main.append(topbar(proj, "Git", h("span", { class: "mono ok" }, st.branch)), h("div", { class: "pad" },
+    h("div", { class: "row", style: "gap:18px" }, step(1, "Pick changes", st.staged.length > 0), step(2, "Write a message", !!st.staged.length), step(3, "Commit"), step(4, "Push", st.ahead > 0),
+      h("div", { class: "row", style: "margin-left:auto" }, h("span", { class: "hint mono" }, st.remote ? `${st.ahead} to push · ${st.behind} to pull` : "no remote yet"),
+        h("button", { onclick: act("fetch") }, "fetch"), h("button", { onclick: act("pull") }, "pull"), h("button", { class: "go", onclick: act("push") }, "push"))),
+    st.conflicts.length ? h("div", { class: "card", style: "border-color:var(--amber)" }, h("b", { class: "warn" }, "MERGE CONFLICT"), h("p", { class: "hint" }, "These files need a decision: " + st.conflicts.join(", ")),
+      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => { store.set("draft:" + proj.name, `Resolve the merge conflicts in: ${st.conflicts.join(", ")}. Keep both sides' intent, explain your choice, and stage the files. Do not commit.`); go(proj.name, "chat"); } }, "✦ resolve with Claude"), h("button", { onclick: act("merge-abort") }, "abort merge"))) : null,
+    h("div", { class: "split" },
+      h("div", { style: "display:flex;flex-direction:column;gap:8px" },
+        h("div", { class: "lbl", style: "margin:0" }, `Ready to commit (${st.staged.length})`), h("div", { class: "card", style: "padding:6px" }, st.staged.length ? st.staged.map((f) => fileRow(f, true)) : h("span", { class: "hint", style: "padding:6px" }, "Nothing staged")),
+        h("div", { class: "lbl", style: "margin:0" }, `Changed, not ready (${st.unstaged.length})`), h("div", { class: "card", style: "padding:6px" }, st.unstaged.length ? st.unstaged.map((f) => fileRow(f, false)) : h("span", { class: "hint", style: "padding:6px" }, "Working tree clean")),
+        st.unstaged.length ? h("button", { style: "align-self:flex-start", onclick: act("stage-all") }, "stage all") : null,
+        h("div", { class: "lbl", style: "margin:6px 0 0" }, "Message"),
+        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, msg, msgStatus,
+          h("div", { class: "row" }, h("button", { class: "ai", onclick: writeMsg, disabled: !st.staged.length }, "✦ write with Claude"), h("button", { class: "go", style: "margin-left:auto", disabled: !st.staged.length, onclick: () => act("commit", { message: msg.value })() }, "commit")))),
+      h("div", { style: "display:flex;flex-direction:column;gap:8px" }, h("div", { class: "lbl", style: "margin:0" }, "What changed"), diffBox),
+      h("div", { style: "display:flex;flex-direction:column;gap:8px" },
+        h("div", { class: "lbl", style: "margin:0" }, "Branches"),
+        h("div", { class: "card", style: "padding:6px" }, branches.map((b) => h("div", { class: "file", style: b.current ? "color:var(--green)" : "", onclick: () => !b.current && act("checkout", { branch: b.name })() }, h("b", {}, b.current ? "●" : ""), b.name, !b.current && h("span", { class: "hint", style: "margin-left:auto" }, "switch")))),
+        h("div", { class: "row" }, newBranch, h("button", { class: "go", onclick: () => newBranch.value && act("checkout", { branch: newBranch.value.trim(), create: true })() }, "+ new")),
+        branches.length > 1 && h("div", { class: "row" }, mergeSel, h("button", { onclick: () => confirm(`Merge ${mergeSel.value} into ${st.branch}?`) && act("merge", { branch: mergeSel.value })() }, "merge into this one")),
+        gh && h("div", { class: "card", style: "display:flex;flex-direction:column;gap:4px" }, h("div", { class: "lbl", style: "margin:0" }, "GitHub"),
+          gh.prs.length ? gh.prs.map((p) => h("a", { href: p.url, target: "_blank", rel: "noopener" }, `#${p.number} ${p.title}${p.draft ? " (draft)" : ""}`)) : h("span", { class: "hint" }, "No open PR for this branch."),
+          gh.build && h("a", { class: gh.build.conclusion === "success" ? "ok" : gh.build.status !== "completed" ? "warn" : "bad", href: gh.build.url, target: "_blank", rel: "noopener" }, "latest build: " + (gh.build.conclusion || gh.build.status))),
+        gh && !gh.prs.length && h("button", { class: "ai", style: "text-align:left", onclick: draftPr }, "✦ draft pull request"),
+        h("div", { class: "lbl", style: "margin:6px 0 0" }, "History"),
+        h("div", { class: "card", style: "padding:6px" }, log.map((c) => h("div", { style: "padding:6px 8px" }, h("div", {}, c.subject), h("div", { class: "hint mono", style: "font-size:11px" }, `${c.hash} · ${c.when}`))))))));
+}
+
+// ---------- project links ----------
+async function viewLinks(main, proj) {
+  const l = await api(`/projects/${proj.name}/links`);
+  const acc = (await api("/accounts")).accounts;
+  const safe = (p) => p.catch(() => null);
+  const [repos, sbs, cfs] = await Promise.all([
+    acc.github.connected ? safe(api("/accounts/github/repos")) : null,
+    acc.supabase.connected ? safe(api("/accounts/supabase/projects")) : null,
+    acc.cloudflare.connected ? safe(api("/accounts/cloudflare/projects")) : null,
+  ]);
+  const dl = (id, items) => h("datalist", { id }, (items || []).map((x) => h("option", { value: x.v }, x.t)));
+  const input = (id, label, ph, v, listId, hint) => h("label", {}, label, h("input", { id, placeholder: ph, value: v || "", list: listId }), hint && h("span", { class: "hint", style: "letter-spacing:0;font-family:Inter,sans-serif" }, hint));
+  const env = h("select", { id: "supabaseEnv" }, ["production", "staging"].map((e) => h("option", { value: e, selected: (l.supabaseEnv || "production") === e }, e)));
+  const connectHint = (p, label) => (acc[p].connected ? null : h("span", { class: "hint", style: "letter-spacing:0;font-family:Inter,sans-serif" }, `${label} isn't connected. `, h("a", { href: "#/settings" }, "Connect it in Settings"), " to pick from a list."));
+  const ids = ["githubRepo", "supabaseRef", "supabaseEnv", "cloudflareProject", "previewCommand"];
+  const ghGuess = l.githubRepo || (l.remote.match(/github\.com[:/](.+?)(\.git)?$/)?.[1] || "");
+  main.append(topbar(proj, "Project links"), h("div", { class: "pad", style: "max-width:760px" },
+    h("div", {}, h("h1", {}, `Links for ${proj.name}`), h("p", { class: "hint" }, "Choose which GitHub repo, Supabase project and Cloudflare project belong to this project. Saved in .workbench.json. Tokens live in Settings and your system keychain, never in the project.")),
+    h("div", { class: "card", style: "display:flex;flex-direction:column;gap:14px" },
+      dl("dl-gh", (repos || []).map((r) => ({ v: r.full, t: r.private ? "private" : "public" }))), dl("dl-sb", (sbs || []).map((p) => ({ v: p.ref, t: p.name }))), dl("dl-cf", (cfs || []).map((p) => ({ v: p.name, t: p.kind }))),
+      input("githubRepo", "GITHUB REPO", "owner/repo", ghGuess, "dl-gh", repos ? "Pick from your repos or type one." : null), connectHint("github", "GitHub"),
+      input("supabaseRef", "SUPABASE PROJECT (ref)", "abcdefghijklmnop", l.supabaseRef, "dl-sb", sbs ? sbs.map((p) => `${p.name} = ${p.ref}`).join(" · ") : null), connectHint("supabase", "Supabase"),
+      h("label", {}, "ENVIRONMENT", env, h("span", { class: "hint", style: "letter-spacing:0;font-family:Inter,sans-serif" }, "Tip: link staging for day-to-day work and switch to production only to look. Production is always view-only until you unlock it.")),
+      input("cloudflareProject", "CLOUDFLARE WORKER OR PAGES SITE", "my-worker", l.cloudflareProject, "dl-cf"), connectHint("cloudflare", "Cloudflare"),
+      input("previewCommand", "PREVIEW COMMAND (optional override)", "npm run dev", l.previewCommand),
+      h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { const body = {}; for (const id of ids) body[id] = $("#" + id).value.trim(); await api(`/projects/${proj.name}/links`, { method: "PUT", body }); toast("Saved"); }) }, "save"),
+        h("a", { class: "btn", href: `#/p/${encodeURIComponent(proj.name)}/db` }, "open database")))));
+}
+
+// ---------- agents and skills ----------
+async function viewAgents(main, proj) {
+  const [agents, skills] = await Promise.all([api(`/projects/${proj.name}/agents`), api(`/projects/${proj.name}/skills`)]);
+  const presets = {
+    agent: [["code-reviewer", "Reviews diffs for bugs and style. Use after code changes.", "Read, Grep, Glob, Bash", "You are a meticulous code reviewer. Read the diff first, then the surrounding code. Flag bugs, missing error handling and unclear naming. Be specific and cite file and line. Do not rewrite code unless asked."],
+      ["test-writer", "Writes focused unit tests for changed modules. Use after adding features.", "", "You write small, readable tests that cover behaviour and edge cases. Follow the project's existing test framework and conventions."],
+      ["debugger", "Finds root causes of errors and failing tests. Use when something breaks.", "Read, Grep, Glob, Bash", "You diagnose problems methodically: reproduce, form a hypothesis, verify, then fix the root cause with the smallest change."]],
+    skill: [["commit-message", "Write conventional commit messages from staged changes.", "", "Look at the staged diff. Write a concise conventional-commit message: type(scope): summary, then a short body if needed."],
+      ["pr-description", "Draft a pull request description with summary, test plan and risks.", "", "Summarise the change, list how it was tested, and call out risks and follow-ups."]],
+  };
+  const panel = (kind, items, apiName) => {
+    const name = h("input", { placeholder: "name-with-dashes" }), desc = h("input", { placeholder: "When should Claude use it?" });
+    const tools = h("input", { placeholder: "Read, Grep, Glob, Bash (optional)" });
+    const model = h("select", {}, ["", "sonnet", "opus", "haiku"].map((m) => h("option", { value: m }, m || "same as chat")));
+    const body = h("textarea", { rows: 7, placeholder: "Instructions…" });
+    const fill = (p) => { name.value = p.name; desc.value = p.description; tools.value = p.tools || ""; model.value = p.model || ""; body.value = p.prompt; };
+    return h("section", { style: "display:flex;flex-direction:column;gap:10px" }, h("h2", {}, `${kind === "agent" ? "Agents" : "Skills"} (${items.length})`),
+      items.length ? items.map((a) => h("div", { class: "card", style: "cursor:pointer", onclick: () => fill(a) }, h("b", { class: "mono" }, a.name), h("div", { class: "hint" }, a.description),
+        h("div", { class: "row" }, a.model && h("span", { class: "chip" }, a.model), a.tools && h("span", { class: "chip" }, a.tools),
+          h("button", { class: "danger", style: "margin-left:auto;min-height:28px", onclick: (e) => { e.stopPropagation(); if (confirm(`Delete ${a.name}?`)) guard(async () => { await api(`/projects/${proj.name}/${apiName}/${a.name}`, { method: "DELETE" }); await render(); })(); } }, "delete"))))
+        : h("p", { class: "hint" }, "None yet."),
+      h("div", { class: "lbl", style: "margin:0" }, "Quick add"), h("div", { class: "row" }, presets[kind].map((p) => h("button", { onclick: () => fill({ name: p[0], description: p[1], tools: p[2], prompt: p[3] }) }, "+ " + p[0]))),
+      h("div", { class: "card", style: "display:flex;flex-direction:column;gap:10px" }, h("label", {}, "NAME", name), h("label", {}, "WHEN SHOULD CLAUDE USE IT?", desc),
+        kind === "agent" && h("div", { class: "row" }, h("label", { class: "grow" }, "TOOLS", tools), h("label", { class: "grow" }, "MODEL", model)), h("label", {}, "INSTRUCTIONS", body),
+        h("button", { class: "go", onclick: guard(async () => { await api(`/projects/${proj.name}/${apiName}`, { method: "POST", body: { name: name.value.trim(), description: desc.value, tools: tools.value, model: model.value, prompt: body.value } }); toast("Saved"); await render(); }) }, "save")));
+  };
+  main.append(topbar(proj, "Agents and skills"), h("div", { class: "pad" },
+    h("p", { class: "hint" }, "An agent is a helper with its own instructions. A skill is a how-to Claude follows when it fits. Both are saved in this project's .claude folder, so they also work in the Claude CLI and VS Code."),
+    h("div", { class: "split" }, panel("agent", agents, "agents"), panel("skill", skills, "skills"))));
+}
+
+// ---------- helpers for the data screens ----------
+async function sse(url, opts, onEvent, signal) {
+  const res = await fetch(url, { ...opts, signal });
+  if (!res.ok) { onEvent({ error: (await res.json().catch(() => ({}))).error || res.statusText }); return; }
+  const reader = res.body.getReader(), dec = new TextDecoder();
+  let buf = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const c = buf.slice(0, i); buf = buf.slice(i + 2);
+      if (c.startsWith("data: ")) { try { onEvent(JSON.parse(c.slice(6))); } catch {} }
+    }
+  }
+}
+const controllers = [];
+function ownController() { const c = new AbortController(); controllers.push(c); return c; }
+function abortStreams() { while (controllers.length) controllers.pop().abort(); }
+const draft = (project, text) => { store.set("draft:" + project, text); go(project, "chat"); };
+
+function dataTable(rows) {
+  if (!rows || !rows.length) return h("div", { class: "hint", style: "padding:12px" }, "No rows.");
+  const cols = Object.keys(rows[0]);
+  const cell = (v) => (v === null ? h("span", { class: "hint" }, "null") : typeof v === "object" ? JSON.stringify(v) : String(v));
+  return h("div", { class: "card", style: "padding:0;overflow:auto;max-height:480px" }, h("table", { class: "tbl" },
+    h("thead", {}, h("tr", {}, cols.map((c) => h("th", {}, c)))),
+    h("tbody", {}, rows.map((r) => h("tr", {}, cols.map((c) => h("td", {}, cell(r[c]))))))));
+}
+const toCsv = (rows) => { if (!rows.length) return ""; const cols = Object.keys(rows[0]); const q = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`; return [cols.map(q).join(","), ...rows.map((r) => cols.map((c) => q(typeof r[c] === "object" && r[c] !== null ? JSON.stringify(r[c]) : r[c])).join(","))].join("\n"); };
+const download = (name, text, type) => { const a = h("a", { href: URL.createObjectURL(new Blob([text], { type })), download: name }); document.body.append(a); a.click(); a.remove(); };
+
+// ---------- database ----------
+async function viewDb(main, proj) {
+  const base = `/projects/${proj.name}/db`;
+  let st;
+  try { st = await api(base + "/status"); } catch (e) {
+    main.append(topbar(proj, "Database"), h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "No database linked"), h("p", { class: "hint" }, e.message), h("a", { class: "btn go", style: "align-self:flex-start", href: `#/p/${encodeURIComponent(proj.name)}/links` }, "go to Project links"))));
+    return;
+  }
+  const tables = await api(base + "/tables");
+  let table = tables[0]?.name, tab = "rows", maskOn = true, page = 0, filter = "", sort = "", dir = "asc", lastRows = [];
+  const body = h("div", { style: "display:flex;flex-direction:column;gap:12px;min-width:0" });
+  const banner = h("div", { class: "card row" });
+  const drawBanner = () => banner.replaceChildren(h("span", { class: "hint mono" }, "linked database"), h("b", {}, st.ref),
+    st.prod ? h("span", { class: "mono", style: "background:var(--redbg);color:#fff;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.08em" }, "PRODUCTION") : h("span", { class: "chip" }, "staging"),
+    h("span", { class: "chip " + (st.unlocked ? "warn" : "ok") }, st.unlocked ? "changes unlocked" : "view only"),
+    h("a", { style: "margin-left:auto", href: `#/p/${encodeURIComponent(proj.name)}/links` }, "change link"));
+  const list = h("div", { class: "card", style: "padding:6px;display:flex;flex-direction:column;gap:2px" });
+  const drawList = () => list.replaceChildren(...tables.map((t) => h("div", { class: "file" + (t.name === table ? " sel" : ""), onclick: () => { table = t.name; page = 0; filter = ""; sort = ""; drawList(); drawBody(); } }, t.name, h("span", { class: "hint", style: "margin-left:auto" }, (t.rls ? "🔒 " : "") + (t.est ?? "")))));
+  const tabs = h("div", { class: "tabs" });
+  const err = (e) => h("div", { class: "err" }, e.message);
+
+  async function drawBody() {
+    tabs.replaceChildren(...[["rows", "rows"], ["structure", "structure"], ["access", "access rules"], ["migrations", "migrations"], ["sql", "sql"]].map(([k, t]) => h("button", { class: "tab" + (k === tab ? " on" : ""), onclick: () => { tab = k; drawBody(); } }, t)));
+    body.replaceChildren(h("div", { class: "hint" }, "Loading…"));
+    try {
+      if (tab === "rows") {
+        if (!table) return body.replaceChildren(h("div", { class: "hint" }, "No tables in this schema."));
+        const q = `table=${encodeURIComponent(table)}&limit=50&offset=${page * 50}&filter=${encodeURIComponent(filter)}&sort=${encodeURIComponent(sort)}&dir=${dir}&mask=${maskOn ? 1 : 0}`;
+        lastRows = await api(`${base}/rows?${q}`);
+        const f = h("input", { class: "grow", placeholder: "filter, e.g. plan = 'pro'", value: filter, onkeydown: (e) => { if (e.key === "Enter") { filter = e.target.value; page = 0; drawBody(); } } });
+        const cols = lastRows[0] ? Object.keys(lastRows[0]) : [];
+        const so = h("select", { style: "width:auto", onchange: (e) => { sort = e.target.value; drawBody(); } }, h("option", { value: "" }, "sort by…"), cols.map((c) => h("option", { value: c, selected: c === sort }, c)));
+        body.replaceChildren(h("div", { class: "row" }, f, so, h("button", { onclick: () => { dir = dir === "asc" ? "desc" : "asc"; drawBody(); } }, dir === "asc" ? "↑ asc" : "↓ desc"),
+          h("label", { style: "flex-direction:row;align-items:center;gap:6px" }, h("input", { type: "checkbox", style: "width:auto;min-height:0", checked: maskOn, onchange: (e) => { maskOn = e.target.checked; drawBody(); } }), "hide sensitive"),
+          h("button", { onclick: () => download(table + ".csv", toCsv(lastRows), "text/csv") }, "export csv")),
+          dataTable(lastRows),
+          h("div", { class: "row" }, h("button", { disabled: page === 0, onclick: () => { page--; drawBody(); } }, "← prev"), h("span", { class: "hint mono" }, `rows ${page * 50 + 1}–${page * 50 + lastRows.length} · max 50 per page`), h("button", { disabled: lastRows.length < 50, onclick: () => { page++; drawBody(); } }, "next →")));
+      } else if (tab === "structure") {
+        const s = await api(`${base}/structure?table=${encodeURIComponent(table)}`);
+        body.replaceChildren(dataTable(s.cols), h("div", { class: "lbl" }, "Constraints"), dataTable(s.cons), h("div", { class: "lbl" }, "Indexes"), dataTable(s.idx));
+      } else if (tab === "access") {
+        const p = await api(`${base}/policies?table=${encodeURIComponent(table)}`);
+        body.replaceChildren(h("div", { class: "card " + (p.enabled ? "ok" : "bad") }, p.enabled ? "Row level security is ON for this table." : "Row level security is OFF. Anyone with the public key can read this table."),
+          p.policies.length ? dataTable(p.policies) : h("div", { class: "hint" }, "No policies."),
+          h("button", { class: "ai", style: "align-self:flex-start", onclick: () => draft(proj.name, `Review the row level security setup for the "${table}" table in Supabase (look in supabase/migrations and the app code). Current policies: ${JSON.stringify(p.policies)}. RLS enabled: ${p.enabled}. Point out gaps and propose a migration file, but do not apply anything.`) }, "✦ review these rules with Claude"));
+      } else if (tab === "migrations") {
+        const mg = await api(base + "/migrations");
+        body.replaceChildren(mg.length ? dataTable(mg) : h("div", { class: "card hint" }, "No migration history found on this database."));
+      } else sqlTab();
+    } catch (e) { body.replaceChildren(err(e)); }
+  }
+
+  function sqlTab() {
+    const sql = h("textarea", { rows: 5, class: "mono", style: "font-family:ui-monospace,monospace", placeholder: "select * from public.profiles limit 10" });
+    const ask = h("input", { placeholder: "or describe it: count pro signups per day for the last 14 days", class: "grow" });
+    const status = h("div", { class: "hint mono" }), out = h("div", {});
+    const run = (prefix = "") => guard(async () => { out.replaceChildren(); status.textContent = "Running…"; const r = await api(base + "/query", { method: "POST", body: { sql: prefix + sql.value, mask: maskOn } }); status.textContent = `${r.length} row${r.length === 1 ? "" : "s"}`; out.replaceChildren(dataTable(r)); });
+    const wr = h("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    const drawWrite = () => {
+      wr.replaceChildren();
+      if (!st.unlocked) {
+        const typed = h("input", { placeholder: st.prod ? "type the Supabase project name" : "type the Supabase project name", class: "grow" });
+        wr.append(h("div", { class: "card", style: "border-color:var(--redbg);display:flex;flex-direction:column;gap:8px" }, h("b", { class: "bad mono", style: "font-size:12px" }, "CHANGES ARE LOCKED"),
+          h("p", { class: "hint" }, "To change data, type the project name. Then every change is previewed first. Deleting tables, or updating/deleting without a filter, is always blocked."),
+          h("div", { class: "row" }, typed, h("button", { onclick: guard(async () => { await api(base + "/unlock", { method: "POST", body: { typed: typed.value } }); st.unlocked = true; drawBanner(); drawWrite(); toast("Unlocked for 15 minutes"); }) }, "unlock"))));
+      } else {
+        const plan = h("pre", { class: "console" });
+        const go2 = h("button", { class: "go", disabled: true }, "run this change");
+        wr.append(h("div", { class: "card", style: "border-color:var(--amber);display:flex;flex-direction:column;gap:8px" }, h("b", { class: "warn mono", style: "font-size:12px" }, "CHANGES UNLOCKED · 15 minutes"),
+          h("div", { class: "row" }, h("button", { onclick: guard(async () => { const r = await api(base + "/preview", { method: "POST", body: { sql: sql.value } }); plan.textContent = "Plan (nothing has run):\n" + r.plan.join("\n"); go2.disabled = false; }) }, "preview change"), go2,
+            h("button", { onclick: guard(async () => { await api(base + "/lock", { method: "POST", body: {} }); st.unlocked = false; drawBanner(); drawWrite(); }) }, "lock again")), plan));
+        go2.onclick = guard(async () => { if (!confirm("Run this change on " + st.ref + "?")) return; const r = await api(base + "/write", { method: "POST", body: { sql: sql.value, confirm: true } }); toast("Done. " + r.rows.length + " rows returned."); go2.disabled = true; });
+        sql.addEventListener("input", () => (go2.disabled = true));
+      }
+    };
+    drawWrite();
+    const makeSql = guard(async () => {
+      if (!ask.value.trim()) return;
+      status.textContent = "Claude is writing the query…"; let o = "";
+      await streamChat(proj.name, `Write ONE PostgreSQL SELECT query for: ${ask.value}\nTables in the public schema: ${tables.map((t) => t.name).join(", ")}. Check supabase/migrations or the code for exact column names. Reply with ONLY the SQL, no explanation, no code fences. Do not run it and do not modify files.`, { mode: "plan", session: false, onText: (t) => (o += t) });
+      sql.value = o.trim().replace(/^```\w*\n?|```$/g, "").trim(); status.textContent = "Check the query, then press run.";
+    });
+    body.replaceChildren(h("div", { class: "row" }, ask, h("button", { class: "ai", onclick: makeSql }, "✦ write the SQL")), sql,
+      h("div", { class: "row" }, h("button", { class: "go", onclick: run() }, "run (view only)"), h("button", { onclick: run("explain ") }, "explain"), status), out, wr);
+  }
+  main.append(topbar(proj, "Database"), h("div", { class: "pad" }, banner, h("div", { class: "split", style: "align-items:flex-start" },
+    h("div", { style: "flex:0 1 230px;display:flex;flex-direction:column;gap:6px" }, h("div", { class: "lbl", style: "margin:0" }, `Tables (${tables.length})`), list),
+    h("div", { style: "flex:4 1 480px;display:flex;flex-direction:column;gap:12px;min-width:0" }, tabs, body))));
+  drawBanner(); drawList(); drawBody();
+}
+
+// ---------- diagrams ----------
+const DIAGRAMS = [["tree", "folder tree"], ["imports", "import graph"], ["routes", "expo route map"], ["android", "android modules"], ["erd", "database erd"], ["deploy", "deployment map"]];
+function layoutGraph(d) {
+  const W = 190, H = 38, GX = 70, GY = 18;
+  const ids = d.nodes.map((n) => n.id), out = new Map(ids.map((i) => [i, []])), indeg = new Map(ids.map((i) => [i, 0]));
+  for (const e of d.edges) if (out.has(e.from) && out.has(e.to)) { out.get(e.from).push(e.to); indeg.set(e.to, indeg.get(e.to) + 1); }
+  const depth = new Map();
+  const roots = ids.filter((i) => indeg.get(i) === 0);
+  const queue = (roots.length ? roots : ids.slice(0, 1)).map((i) => (depth.set(i, 0), i));
+  while (queue.length) { const n = queue.shift(); for (const t of out.get(n)) if (!depth.has(t)) { depth.set(t, depth.get(n) + 1); queue.push(t); } }
+  for (const i of ids) if (!depth.has(i)) depth.set(i, 0);
+  const cols = new Map();
+  for (const i of ids) (cols.get(depth.get(i)) || cols.set(depth.get(i), []).get(depth.get(i))).push(i);
+  const pos = new Map(); let maxY = 0;
+  for (const [dp, list] of cols) list.forEach((id, r) => { pos.set(id, { x: 20 + dp * (W + GX), y: 34 + r * (H + GY) }); maxY = Math.max(maxY, 34 + (r + 1) * (H + GY)); });
+  return { pos, W, H, width: 40 + cols.size * (W + GX), height: maxY + 20 };
+}
+function svgOf(d) {
+  const NS = "http://www.w3.org/2000/svg", L = layoutGraph(d);
+  const el = (t, a = {}, ...k) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) e.setAttribute(x, v); k.forEach((c) => e.append(c)); return e; };
+  const svg = el("svg", { xmlns: NS, width: L.width, height: Math.max(L.height, 80), viewBox: `0 0 ${L.width} ${Math.max(L.height, 80)}`, style: "background:#0d1117;font-family:ui-monospace,Menlo,Consolas,monospace" });
+  svg.append(el("defs", {}, el("marker", { id: "ar", markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: "auto" }, el("path", { d: "M0 0 L8 4 L0 8 Z", fill: "#58a6ff" }))));
+  for (const e of d.edges) {
+    const a = L.pos.get(e.from), b = L.pos.get(e.to); if (!a || !b) continue;
+    const x1 = a.x + L.W, y1 = a.y + L.H / 2, x2 = b.x, y2 = b.y + L.H / 2, mx = (x1 + x2) / 2;
+    const back = x2 <= x1;
+    svg.append(el("path", { d: back ? `M${a.x + L.W / 2} ${a.y} C${a.x + L.W / 2} ${a.y - 30} ${b.x + L.W / 2} ${b.y - 30} ${b.x + L.W / 2} ${b.y}` : `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`, fill: "none", stroke: "#58a6ff", "stroke-width": 1.5, "marker-end": "url(#ar)", opacity: 0.8 }));
+  }
+  const colour = { dir: "#3fb950", dynamic: "#d29922", file: "#30363d" };
+  for (const n of d.nodes) {
+    const p = L.pos.get(n.id); if (!p) continue;
+    const label = n.label.length > 26 ? "…" + n.label.slice(-25) : n.label;
+    svg.append(el("rect", { x: p.x, y: p.y, width: L.W, height: L.H, rx: 8, fill: "#161b22", stroke: colour[n.group] || "#30363d" }),
+      (() => { const t = el("text", { x: p.x + L.W / 2, y: p.y + L.H / 2 + 4, "text-anchor": "middle", fill: "#e6edf3", "font-size": 12 }); t.textContent = label; const ti = el("title"); ti.textContent = n.label; t.append(ti); return t; })());
+  }
+  return svg;
+}
+async function viewDiagrams(main, proj) {
+  let type = store.get("diagram:" + proj.name, /Android/.test(proj.tags.join()) ? "android" : "imports"), data = null;
+  const canvas = h("div", { class: "card", style: "overflow:auto;padding:10px;min-height:200px" });
+  const notes = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
+  const list = h("div", { style: "display:flex;flex-direction:column;gap:4px" });
+  const title = h("div", { class: "lbl", style: "margin:0" });
+  const drawList = () => list.replaceChildren(...DIAGRAMS.map(([k, t]) => h("button", { class: "tab" + (k === type ? " on" : ""), style: "justify-content:flex-start", onclick: () => { type = k; store.set("diagram:" + proj.name, k); drawList(); load(); } }, t)));
+  const load = async () => {
+    canvas.replaceChildren(h("div", { class: "hint" }, "Reading your code…")); notes.replaceChildren();
+    try {
+      data = await api(`/projects/${proj.name}/diagrams/${type}`);
+      title.textContent = data.title;
+      canvas.replaceChildren(data.nodes.length ? svgOf(data) : h("div", { class: "hint" }, "Nothing to draw for this project."));
+      notes.replaceChildren(...(data.notes || []).map((n) => h("div", { class: "card " + (/Circular/.test(n) ? "warn" : "hint") }, n)));
+    } catch (e) { data = null; canvas.replaceChildren(h("div", { class: "err" }, e.message)); }
+  };
+  const svgText = () => new XMLSerializer().serializeToString(canvas.querySelector("svg"));
+  const toPng = () => { const s = canvas.querySelector("svg"); if (!s) return; const img = new Image(); img.onload = () => { const c = h("canvas", { width: s.width.baseVal.value, height: s.height.baseVal.value }); c.getContext("2d").drawImage(img, 0, 0); c.toBlob((b) => { const a = h("a", { href: URL.createObjectURL(b), download: type + ".png" }); document.body.append(a); a.click(); a.remove(); }); }; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText()); };
+  main.append(topbar(proj, "Diagrams"), h("div", { class: "pad" }, h("div", { class: "split", style: "align-items:flex-start" },
+    h("div", { style: "flex:0 1 190px;display:flex;flex-direction:column;gap:6px" }, h("div", { class: "lbl", style: "margin:0" }, "Diagram type"), list),
+    h("div", { style: "flex:4 1 480px;display:flex;flex-direction:column;gap:10px;min-width:0" }, h("div", { class: "row" }, title, h("div", { class: "row", style: "margin-left:auto" },
+      h("button", { class: "go", onclick: load }, "regenerate"), h("button", { onclick: () => data && download(type + ".svg", svgText(), "image/svg+xml") }, "export svg"), h("button", { onclick: toPng }, "export png"),
+      h("button", { onclick: guard(async () => { const r = await api(`/projects/${proj.name}/diagrams/save`, { method: "POST", body: { type } }); toast("Saved to " + r.saved + " (commit it to keep it in git)"); }) }, "save to docs/"))),
+      canvas, notes,
+      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => data && draft(proj.name, `Explain this ${type} diagram of the project in plain language: what the main parts are, how they connect, and anything surprising. Do not modify files.\n\n${JSON.stringify({ nodes: data.nodes.map((n) => n.label), edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`) }, "✦ explain this diagram"),
+        h("button", { class: "ai", onclick: () => data && draft(proj.name, `Using this diagram data, find circular dependencies or tangled areas and suggest the smallest refactors to fix them. Do not modify files yet.\n\n${JSON.stringify({ edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`) }, "✦ find tangles and suggest fixes"))))));
+  drawList(); load();
+}
+
+// ---------- android emulator ----------
+async function viewDevice(main, proj) {
+  const base = `/projects/${proj.name}/android`;
+  const info = await api(base + "/status");
+  if (!info.sdk || !info.adb) {
+    main.append(topbar(proj, "Emulator"), h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "Android SDK not found"),
+      h("p", { class: "hint" }, "Install Android Studio, open the SDK Manager and install “Android SDK Platform-Tools” and “Android Emulator”. Create a virtual device in Device Manager. Then reload this page. You can also set ANDROID_HOME before starting the workbench."))));
+    return;
+  }
+  let serial = info.devices.find((d) => d.state === "device")?.serial || "";
+  const screen = h("img", { alt: "Device screen", style: "max-width:300px;width:100%;border:8px solid var(--line);border-radius:30px;background:#000;cursor:crosshair;display:none" });
+  const empty = h("div", { class: "card hint", style: "width:300px;height:560px;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px" }, "No device running. Boot one on the left.");
+  const buildLog = h("div", { class: "console" }, "Build output appears here."), logBox = h("div", { class: "console", style: "min-height:300px;max-height:420px" });
+  const crash = h("div", {});
+  const logLines = []; let level = "all", filt = "";
+  const devSel = h("select", {}, info.devices.length ? info.devices.map((d) => h("option", { value: d.serial }, `${d.serial} (${d.state})`)) : h("option", { value: "" }, "none running"));
+  devSel.onchange = () => { serial = devSel.value; restart(); };
+  const avdSel = h("select", {}, info.avds.length ? info.avds.map((a) => h("option", {}, a)) : h("option", { value: "" }, "no virtual devices"));
+  const isErr = (l) => /\sE[\/ ]|FATAL|Exception/.test(l), isWarn = (l) => /\sW[\/ ]/.test(l);
+  const drawLog = () => {
+    const ls = logLines.filter((l) => (level === "all" || (level === "warn" ? isErr(l) || isWarn(l) : isErr(l))) && (!filt || l.toLowerCase().includes(filt)));
+    logBox.replaceChildren(...ls.slice(-300).map((l) => h("div", { style: "color:" + (isErr(l) ? "var(--red)" : isWarn(l) ? "var(--amber)" : "var(--mute)") }, l)));
+    logBox.scrollTop = logBox.scrollHeight;
+    const errs = logLines.filter(isErr);
+    crash.replaceChildren(...(errs.length ? [h("div", { class: "card row", style: "border-color:var(--blue)" }, h("div", { class: "grow" }, `${errs.length} error line${errs.length > 1 ? "s" : ""} in the log. Claude can read them and propose a fix.`),
+      h("button", { class: "go", onclick: () => draft(proj.name, `My Android app crashed or logged errors. Find the cause in the code and propose a fix (explain first).\n\nLogcat errors:\n${errs.slice(-25).join("\n")}`) }, "✦ fix with Claude"))] : []));
+  };
+  let shotTimer = null, logCtl = null;
+  const shot = () => { if (!serial) return; screen.onload = () => { screen.style.display = "block"; empty.style.display = "none"; }; screen.src = `/api${base}/screenshot?serial=${encodeURIComponent(serial)}&t=${Date.now()}`; };
+  const restart = () => {
+    clearInterval(shotTimer); logCtl?.abort(); logLines.length = 0;
+    if (!serial) return;
+    shot(); shotTimer = setInterval(shot, 1500); intervals.push(shotTimer);
+    logCtl = ownController();
+    sse(`/api${base}/logcat?serial=${encodeURIComponent(serial)}`, {}, (e) => { if (e.line != null) { logLines.push(e.line); if (logLines.length > 2000) logLines.shift(); } }, logCtl.signal).catch(() => {});
+    const t = setInterval(drawLog, 1200); intervals.push(t);
+  };
+  screen.addEventListener("click", guard(async (ev) => {
+    const size = await api(`${base}/size?serial=${encodeURIComponent(serial)}`); if (!size.w) return;
+    const r = screen.getBoundingClientRect();
+    const inset = 8; // border
+    await api(`${base}/input`, { method: "POST", body: { serial, action: "tap", x: ((ev.clientX - r.left - inset) / (r.width - 2 * inset)) * size.w, y: ((ev.clientY - r.top - inset) / (r.height - 2 * inset)) * size.h } });
+    setTimeout(shot, 300);
+  }));
+  const press = (action) => guard(async () => { await api(`${base}/input`, { method: "POST", body: { serial, action } }); setTimeout(shot, 400); });
+  const buildBtn = h("button", { class: "go", style: "text-align:left", onclick: guard(async () => {
+    buildLog.textContent = "";
+    await sse(`/api${base}/build`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, (e) => { if (e.error) buildLog.textContent += e.error + "\n"; if (e.line != null) { buildLog.textContent += e.line + "\n"; buildLog.scrollTop = buildLog.scrollHeight; } if (e.done) buildLog.textContent += e.code === 0 ? "\n✓ build and install finished\n" : `\n✗ build failed (exit ${e.code})\n`; });
+    if (buildLog.textContent.includes("✓")) { await api(`${base}/input`, { method: "POST", body: { serial, action: "home" } }).catch(() => {}); await api(`${base}/launch`, { method: "POST", body: { serial } }).catch(() => {}); setTimeout(shot, 1500); }
+    else if (buildLog.textContent.includes("✗")) crash.replaceChildren(h("div", { class: "card row", style: "border-color:var(--blue)" }, h("div", { class: "grow" }, "The build failed."), h("button", { class: "go", onclick: () => draft(proj.name, `The Gradle build failed. Fix the cause.\n\n${buildLog.textContent.split("\n").slice(-40).join("\n")}`) }, "✦ fix with Claude")));
+  }) }, "▶ build, install and run");
+  const lvl = h("div", { class: "tabs" });
+  const drawLvl = () => lvl.replaceChildren(...["all", "warn", "error"].map((k) => h("button", { class: "tab" + (k === level ? " on" : ""), onclick: () => { level = k; drawLvl(); drawLog(); } }, k)));
+
+  main.append(topbar(proj, "Emulator"), h("div", { class: "pad" }, h("div", { class: "split", style: "align-items:flex-start" },
+    h("section", { style: "flex:0 1 270px;display:flex;flex-direction:column;gap:10px" }, h("div", { class: "lbl", style: "margin:0" }, "Device"), devSel,
+      h("div", { class: "lbl", style: "margin:0" }, "Start a virtual device"), avdSel,
+      h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { if (!avdSel.value) return toast("Create a virtual device in Android Studio first."); await api(base + "/boot", { method: "POST", body: { avd: avdSel.value } }); toast("Booting… this takes a minute. Reload when it appears."); }) }, "boot"),
+        h("button", { onclick: guard(async () => { await api(base + "/stop", { method: "POST", body: { serial } }); toast("Stopping"); }) }, "stop")),
+      h("div", { class: "lbl" }, "Build"), info.gradle ? buildBtn : h("div", { class: "card hint" }, "No gradlew yet. Ask Claude in chat to scaffold the Android project first."),
+      h("div", { class: "hint mono" }, info.appId ? "app id " + info.appId : "app id not found"), buildLog, h("div", { class: "hint mono" }, "SDK " + info.sdk)),
+    h("section", { style: "flex:0 1 330px;display:flex;flex-direction:column;align-items:center;gap:10px" },
+      h("div", { class: "row", style: "justify-content:center" }, [["back", "back"], ["home", "home"], ["recents", "recents"], ["rotate", "rotate"]].map(([a, t]) => h("button", { onclick: press(a) }, t)), h("button", { onclick: shot }, "refresh")),
+      empty, screen, h("div", { class: "hint mono" }, serial ? `mirroring ${serial} · click the screen to tap` : "")),
+    h("section", { style: "flex:1.3 1 340px;min-width:0;display:flex;flex-direction:column;gap:10px" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Logcat"), h("div", { style: "margin-left:auto" }, lvl)),
+      h("input", { placeholder: "filter text, e.g. BleManager", oninput: (e) => { filt = e.target.value.toLowerCase(); drawLog(); } }), logBox, crash))));
+  drawLvl(); restart();
+}
+
+// ---------- settings ----------
+async function viewSettings(main) {
+  const [sys, accs] = await Promise.all([api("/system"), api("/accounts")]);
+  const info = {
+    github: ["GitHub", "https://github.com/settings/personal-access-tokens/new", "A fine-grained token with Pull requests: read/write, Contents: read, Actions: read on the repos you use."],
+    supabase: ["Supabase", "https://supabase.com/dashboard/account/tokens", "A personal access token. The workbench reads through Supabase's read-only endpoint and only writes after you unlock changes."],
+    cloudflare: ["Cloudflare", "https://dash.cloudflare.com/profile/api-tokens", "An API token with Account Settings: Read, Workers Scripts: Read and Cloudflare Pages: Read."],
+  };
+  const cards = Object.entries(info).map(([p, [name, link, help]]) => {
+    const a = accs.accounts[p];
+    const tok = h("input", { type: "password", placeholder: "paste token", autocomplete: "off", class: "grow" });
+    return h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" },
+      h("div", { class: "row" }, h("b", {}, name), h("span", { class: "mono " + (a.connected ? "ok" : "hint"), style: "margin-left:auto" }, a.connected ? "● " + a.label : "○ not connected")),
+      a.connected ? h("div", { class: "row" }, h("button", { class: "danger", onclick: guard(async () => { if (confirm(`Disconnect ${name}?`)) { await api("/accounts/" + p, { method: "DELETE" }); await render(); } }) }, "disconnect"))
+        : [h("p", { class: "hint" }, help), h("div", { class: "row" }, tok, h("button", { class: "go", onclick: guard(async () => { await api("/accounts/" + p, { method: "PUT", body: { token: tok.value } }); toast(name + " connected"); await render(); }) }, "connect")),
+          h("a", { href: link, target: "_blank", rel: "noopener", class: "hint" }, "create a token →")]);
+  });
+  main.append(topbar(null, "Settings"), h("div", { class: "pad", style: "max-width:760px" },
+    h("div", {}, h("div", { class: "lbl", style: "margin:0" }, "Accounts · one each, shared by all projects"), h("p", { class: "hint" }, `Tokens are stored in: ${accs.storage}. They are never written to project files or sent anywhere except the service they belong to.`)),
+    ...cards,
+    h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "System check"),
+      sys.map((s) => h("div", { class: "row mono", style: "padding:4px 0" }, h("span", { class: s.ok ? "ok" : "warn" }, s.ok ? "✓" : "!"), s.name, h("span", { class: "hint", style: "margin-left:auto" }, s.detail))),
+      h("p", { class: "hint" }, "The Claude CLI must be installed and logged in with your subscription (run “claude” once in a terminal).")),
+    h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Where things live"),
+      h("p", { class: "hint mono" }, "Projects, config and the database audit log: ~/ClaudeWorkbench"))));
+}
+
+// pick up a draft prompt handed over from another screen
+new MutationObserver(() => {
+  const r = route(); const ta = $(".composer textarea");
+  if (r.view === "chat" && r.project && ta) { const d = store.get("draft:" + r.project, ""); if (d) { ta.value = d; store.set("draft:" + r.project, ""); } }
+}).observe(document.body, { childList: true, subtree: true });
+
+render();
