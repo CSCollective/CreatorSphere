@@ -80,6 +80,22 @@ function run(cmd, args, cwd, { shell = false, input } = {}) {
 }
 const git = (dir, args) => run("git", args, dir);
 
+// Native folder picker (the server runs on the user's own machine). Returns "" if cancelled.
+async function pickFolder() {
+  let r;
+  if (process.platform === "darwin") {
+    r = await run("osascript", ["-e", 'POSIX path of (choose folder with prompt "Choose a project folder")']);
+  } else if (WIN) {
+    const ps = "Add-Type -AssemblyName System.Windows.Forms; $d = New-Object System.Windows.Forms.FolderBrowserDialog; if ($d.ShowDialog() -eq 'OK') { $d.SelectedPath }";
+    r = await run("powershell", ["-NoProfile", "-STA", "-Command", ps]);
+  } else {
+    r = await run("zenity", ["--file-selection", "--directory"]);
+  }
+  if (r.code !== 0) return "";
+  const p = r.out.trim();
+  return p.length > 1 ? p.replace(/[\\/]+$/, "") : p;
+}
+
 // ---------- config + project registry ----------
 async function loadConfig() {
   try { return JSON.parse(await fs.readFile(CONFIG, "utf8")); } catch { return { projects: [] }; }
@@ -612,6 +628,7 @@ const server = http.createServer(async (req, res) => {
         if (m === "GET") return json(res, 200, await listProjects());
         if (m === "POST") return json(res, 201, await createProject(await readBody(req)));
       }
+      if (a === "projects" && p === "pick-folder" && m === "POST") return json(res, 200, { path: await pickFolder() });
       if (a === "projects" && p === "open" && m === "POST") return json(res, 201, await openProject(await readBody(req)));
       if (a === "projects" && p && !b) {
         if (m === "DELETE") { await removeProject(p); return json(res, 200, { ok: true }); }

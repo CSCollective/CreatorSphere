@@ -137,7 +137,10 @@ function openExistingDialog() {
   const pth = h("input", { placeholder: "/Users/you/code/my-app   or   C:\\Users\\you\\code\\my-app" });
   const dlg = h("dialog", {}, h("h2", {}, "Open an existing folder"),
     h("p", { class: "hint" }, "Nothing is changed. Claude reads the project and builds an overview."),
-    h("div", { style: "display:flex;flex-direction:column;gap:12px;margin-top:12px" }, h("label", {}, "FOLDER PATH", pth), err,
+    h("div", { style: "display:flex;flex-direction:column;gap:12px;margin-top:12px" }, h("label", {}, "FOLDER PATH", h("div", { class: "row" }, pth, h("button", { onclick: async () => {
+        try { const r = await api("/projects/pick-folder", { method: "POST" }); if (r.path) pth.value = r.path; }
+        catch (e) { err.textContent = e.message; }
+      } }, "Browse…"))), err,
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => dlg.close() }, "Cancel"),
         h("button", { class: "go", onclick: async () => {
           try { const p = await api("/projects/open", { method: "POST", body: { path: pth.value.trim() } }); dlg.close(); go(p.name, "overview"); }
@@ -145,6 +148,7 @@ function openExistingDialog() {
         } }, "Open"))));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg); dlg.showModal(); pth.focus();
+  api("/projects/pick-folder", { method: "POST" }).then((r) => { if (r.path) pth.value = r.path; }).catch(() => {});
 }
 
 // ---------- overview ----------
