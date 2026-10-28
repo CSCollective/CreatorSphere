@@ -420,6 +420,12 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
 // ---------- preview: run the project's dev server and report its URL ----------
 const previews = new Map(); // project -> { child, url, log[], command }
 
+// Empty CI breaks Expo's env parser ("is not a boolean"), so remove it instead of blanking it.
+function previewEnv() {
+  const env = { ...process.env, BROWSER: "none" };
+  delete env.CI;
+  return env;
+}
 async function previewPlan(dir, stack) {
   const wb = await readWb(dir);
   if (wb.previewCommand) return { kind: "custom", command: wb.previewCommand };
@@ -466,7 +472,7 @@ async function previewStart(project) {
     entry.log.push(...inst.out.split("\n").slice(-15));
     if (inst.code !== 0) { entry.child = { exitCode: 1 }; throw httpError(500, "npm install failed. See the console."); }
   }
-  const child = spawn(plan.command, { cwd: dir, shell: true, detached: !WIN, windowsHide: true, env: { ...process.env, BROWSER: "none", CI: "" } });
+  const child = spawn(plan.command, { cwd: dir, shell: true, detached: !WIN, windowsHide: true, env: previewEnv() });
   const entry = { child, url: null, log: [`$ ${plan.command}`], command: plan.command };
   previews.set(project, entry);
   const onData = (d) => {
