@@ -81,7 +81,7 @@ function renderSidebar(r, proj) {
         h("div", { class: "lbl", style: "margin:0" }, "Current project"),
         h("b", {}, proj.name),
         h("div", { class: "hint mono" }, [proj.stack, proj.branch].filter(Boolean).join(" · ")),
-        h("button", { style: "margin-top:8px;min-height:32px;width:100%", onclick: () => go(null, "home") }, "⇄ switch project")),
+        h("button", { style: "margin-top:8px;min-height:32px;width:100%", onclick: () => go(null, "home") }, "⇄ all projects")),
     );
     for (const row of NAV) {
       if (row.length === 1) { s.append(h("div", { class: "lbl" }, row[0])); continue; }
@@ -101,8 +101,8 @@ async function viewHome(main) {
   if (!state.templates.length) state.templates = await api("/templates");
   main.append(topbar(null, "All projects"), h("div", { class: "pad" },
     h("div", { class: "row" }, h("div", { class: "grow" }, h("h1", {}, "Your projects"), h("p", { class: "hint" }, "Pick one to work on it. Everything you see after that belongs to that project only.")),
-      h("button", { class: "go", onclick: openNewDialog }, "+ new project from template"),
-      h("button", { onclick: openExistingDialog }, "open existing folder")),
+      h("button", { class: "go", onclick: openNewDialog }, "+ new project"),
+      h("button", { onclick: openExistingDialog }, "open a folder you already have")),
     state.projects.length
       ? h("div", { class: "grid" }, state.projects.map((p) => h("button", { class: "proj-card", onclick: () => go(p.name, "overview") },
           h("b", {}, p.name), h("span", { class: "hint mono" }, p.tags.join(" · ") || p.stack), h("span", { class: "hint mono" }, p.branch ? "branch " + p.branch : "no git yet"))))
@@ -174,11 +174,14 @@ async function viewOverview(main, proj) {
     h("div", { class: "card row" },
       h("div", { class: "grow" }, h("h1", {}, proj.name), h("p", { class: "hint mono" }, o.path)),
       h("div", { class: "row" }, (o.stack.tags.length ? o.stack.tags : ["Unknown stack"]).map((t) => h("span", { class: "chip" }, t)))),
+    h("div", { class: "card row", style: "border-color:var(--green)" },
+      h("div", { class: "grow" }, h("b", {}, "Start here"), h("p", { class: "hint" }, "Open Chat + preview to tell Claude what to build and watch the app run beside it. Everything else in the left menu is optional.")),
+      h("a", { class: "btn go", href: `#/p/${encodeURIComponent(proj.name)}/chat` }, "open chat + preview →")),
     h("div", { class: "split" },
       h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Structure"), h("div", { class: "tree" }, proj.name + "/\n" + treeText(o.tree)),
         h("p", { class: "hint mono" }, `${o.files}${o.files >= 5000 ? "+" : ""} files · ${o.branches} branches · last commit ${o.lastCommit || "n/a"}`)),
       h("div", { style: "display:flex;flex-direction:column;gap:12px" },
-        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Ask Claude"),
+        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Get a summary from Claude (changes nothing)"),
           h("button", { class: "ai", onclick: guard(() => askClaude("Read-only analysis. Summarise this project: what it does, the architecture, key modules, how to run and test it, and any risks or technical debt. Be concise and concrete. Do not modify anything.", "plan", "Analysing")) }, "✦ analyse this project"),
           status, out),
         h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px;" + (o.claudeMd ? "" : "border-color:var(--green)") },
@@ -278,6 +281,8 @@ function previewPane(proj) {
   const urlLine = h("div", { class: "hint mono" });
   let device = store.get("device", "phone"), url = null, running = false;
   const startBtn = h("button", { class: "go" }, "start preview");
+  const errBox = h("div", { class: "card", style: "display:none;border-color:var(--err,#f66)" });
+  const openTab = h("a", { class: "btn", target: "_blank", rel: "noopener", style: "display:none" }, "open in tab");
   const stopBtn = h("button", {}, "stop");
   const reload = h("button", {}, "refresh");
   const devs = h("div", { class: "tabs" });
@@ -285,7 +290,7 @@ function previewPane(proj) {
   const drawFrame = () => {
     frameWrap.replaceChildren(url
       ? h("iframe", { class: "frame " + device, src: url, title: "Live preview" })
-      : h("div", { class: "card hint", style: "text-align:center;padding:40px 16px" }, running ? "Starting… waiting for the dev server to report its address." : "Preview is stopped."));
+      : h("div", { class: "card hint", style: "text-align:center;padding:40px 16px" }, running ? "Starting… the first run can take a minute while the project builds." : "Preview is stopped. Press “start preview”."));
   };
   const apply = (s) => {
     running = s.running;
@@ -295,6 +300,14 @@ function previewPane(proj) {
     log.textContent = s.log.length ? s.log.join("\n") : (s.plan.kind === "none" ? "No dev command found. Set one in Project links." : log.textContent);
     log.scrollTop = log.scrollHeight;
     startBtn.disabled = s.running; stopBtn.disabled = !s.running;
+    startBtn.textContent = s.error ? "retry" : "start preview";
+    openTab.style.display = url ? "" : "none"; if (url) openTab.href = url;
+    errBox.style.display = s.error ? "" : "none";
+    errBox.replaceChildren();
+    if (s.error) {
+      errBox.append(h("b", {}, "Preview could not start"), h("p", { class: "err" }, s.error));
+      if (s.fix) errBox.append(h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { apply(await api(`/projects/${proj.name}/preview/start`, { method: "POST", body: { fix: true } })); startPolling(poll); }) }, "install it for me"), h("span", { class: "hint mono" }, s.fix)));
+    }
     if (changed || !frameWrap.firstChild) drawFrame();
   };
   const poll = async () => { try { apply(await api(`/projects/${proj.name}/preview`)); } catch {} };
@@ -303,7 +316,7 @@ function previewPane(proj) {
   reload.onclick = () => { const f = $("iframe.frame"); if (f) f.src = f.src; };
   drawDevs(); drawFrame(); poll().then(() => { if (running) startPolling(poll); });
   return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
-    h("div", { class: "row" }, startBtn, stopBtn, reload, url && h("a", { class: "btn", href: url, target: "_blank", rel: "noopener" }, "open in tab")), urlLine, frameWrap,
+    h("div", { class: "row" }, startBtn, stopBtn, reload, openTab), errBox, urlLine, frameWrap,
     h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
 }
 let pollId = null;
@@ -392,8 +405,41 @@ async function viewGit(main, proj) {
     diffBox.replaceChildren(...(d.diff || "(no textual changes)").split("\n").map((l) => h("div", { class: l.startsWith("+") && !l.startsWith("+++") ? "a" : l.startsWith("-") && !l.startsWith("---") ? "d" : l.startsWith("@@") ? "h" : "" }, l || " ")));
   });
   const colour = { M: "var(--amber)", A: "var(--green)", D: "var(--red)", R: "var(--blue)", U: "var(--red)" };
-  const fileRow = (f, staged) => h("div", { class: "file", onclick: () => showDiff(f.file, staged) }, h("b", { style: "color:" + (colour[f.code] || "var(--mute)") }, f.code), h("span", { style: "overflow:hidden;text-overflow:ellipsis" }, f.file),
-    h("button", { style: "margin-left:auto;min-height:28px;padding:2px 8px", onclick: (e) => { e.stopPropagation(); act(staged ? "unstage" : "stage", { files: [f.file] })(); } }, staged ? "unstage" : "stage"));
+  const BIN = /\.(m4a|wav|mp3|aac|flac|ogg|png|jpe?g|gif|webp|ico|pdf|zip|gz|jar|apk|aab|so|a|mp4|mov|ttf|otf|woff2?|bin|db|sqlite)$/i;
+  const expanded = new Set(), shown = {};
+  const fileRow = (f, staged) => { const bin = BIN.test(f.file), name = f.file.split("/").pop();
+    return h("div", { class: "file", title: f.file, onclick: () => bin ? diffBox.replaceChildren(h("div", { class: "h" }, "Binary file: " + f.file + " (no text preview)")) : showDiff(f.file, staged) },
+      h("b", { style: "color:" + (colour[f.untracked ? "A" : f.code] || "var(--mute)") }, f.untracked ? "+" : f.code),
+      h("span", { style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, name), bin && h("span", { class: "hint mono", style: "font-size:10px" }, "binary"),
+      h("button", { style: "margin-left:auto;min-height:28px;padding:2px 8px", onclick: (e) => { e.stopPropagation(); act(staged ? "unstage" : "stage", { files: [f.file] })(); } }, staged ? "unstage" : "stage")); };
+  const CAP = 200;
+  const section = (key, title, list, staged, emptyText) => {
+    const box = h("div", { class: "card", style: "padding:6px" });
+    const draw = () => {
+      if (!list.length) { box.replaceChildren(h("span", { class: "hint", style: "padding:6px" }, emptyText)); return; }
+      const groups = new Map();
+      for (const f of list) { const i = f.file.lastIndexOf("/"); const d = i < 0 ? "(project root)" : f.file.slice(0, i); if (!groups.has(d)) groups.set(d, []); groups.get(d).push(f); }
+      const limit = shown[key] || CAP; let left = limit; const kids = [];
+      const flat = list.length <= 8;
+      for (const [d, fs] of groups) {
+        if (left <= 0) break;
+        const part = fs.slice(0, left); left -= part.length;
+        if (flat) { kids.push(...part.map((f) => fileRow(f, staged))); continue; }
+        const id = key + ":" + d, open = expanded.has(id) || groups.size === 1;
+        const det = h("details", { open }, h("summary", { style: "cursor:pointer;display:flex;gap:8px;align-items:center;padding:4px 6px" },
+          h("span", { class: "mono", style: "overflow:hidden;text-overflow:ellipsis;white-space:nowrap" }, d + "/"), h("span", { class: "hint mono" }, `${fs.length} file${fs.length > 1 ? "s" : ""}`),
+          h("button", { style: "margin-left:auto;min-height:28px;padding:2px 8px", onclick: (e) => { e.preventDefault(); e.stopPropagation(); act(staged ? "unstage" : "stage", { files: fs.map((f) => f.file) })(); } }, staged ? "unstage folder" : "stage folder")));
+        det.addEventListener("toggle", () => { det.open ? expanded.add(id) : expanded.delete(id); if (det.open && !det.dataset.f) { det.dataset.f = 1; det.append(...part.map((f) => fileRow(f, staged))); } });
+        if (open) { det.dataset.f = 1; det.append(...part.map((f) => fileRow(f, staged))); }
+        kids.push(det);
+      }
+      if (list.length > limit) kids.push(h("button", { style: "margin:6px", onclick: () => { shown[key] = limit + CAP; draw(); } }, `show more (${list.length - limit} hidden)`));
+      box.replaceChildren(...kids);
+    };
+    draw();
+    return [h("div", { class: "lbl", style: "margin:0" }, `${title} (${list.length})`), box];
+  };
+  const tracked = st.unstaged.filter((f) => !f.untracked), untracked = st.unstaged.filter((f) => f.untracked);
   const msg = h("textarea", { rows: 3, placeholder: "Describe this change in one line" });
   const msgStatus = h("span", { class: "hint mono" });
   const writeMsg = guard(async () => {
@@ -405,20 +451,25 @@ async function viewGit(main, proj) {
   const mergeSel = h("select", {}, branches.filter((b) => !b.current).map((b) => h("option", {}, b.name)));
   const step = (n, t, on) => h("div", { class: "row mono", style: "gap:8px;font-size:12px;color:" + (on ? "var(--text)" : "var(--mute)") }, h("span", { style: `width:22px;height:22px;border-radius:11px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;${on ? "background:var(--go);border-color:var(--go);color:#fff" : ""}` }, n), t);
 
+  const nStaged = st.staged.length;
+  const next = st.conflicts.length ? "conflict" : nStaged ? "commit" : st.unstaged.length ? "stage" : st.behind ? "pull" : st.ahead && st.remote ? "push" : st.ahead ? "remote" : "clean";
+  const nextText = { conflict: "Step 1: fix the merge conflict below.", commit: `Step 2: ${nStaged} file${nStaged === 1 ? "" : "s"} staged. Write a message and commit.`, stage: `Step 1: ${st.unstaged.length} change${st.unstaged.length === 1 ? "" : "s"} not yet staged.`, pull: `${st.behind} new commit${st.behind === 1 ? "" : "s"} on the remote.`, push: `Step 3: ${st.ahead} commit${st.ahead === 1 ? "" : "s"} ready to send to the remote.`, remote: "Committed locally. Add a remote (GitHub) to back it up.", clean: "All clean and up to date." }[next];
+  const nextBtn = next === "stage" ? h("button", { class: "go", onclick: act("stage-all") }, `Stage all ${st.unstaged.length}`) : next === "commit" ? h("button", { class: "ai", onclick: writeMsg }, "✦ write message with Claude") : next === "pull" ? h("button", { class: "go", onclick: act("pull") }, "Pull") : next === "push" ? h("button", { class: "go", onclick: act("push") }, "Push") : null;
   main.append(topbar(proj, "Git", h("span", { class: "mono ok" }, st.branch)), h("div", { class: "pad" },
-    h("div", { class: "row", style: "gap:18px" }, step(1, "Pick changes", st.staged.length > 0), step(2, "Write a message", !!st.staged.length), step(3, "Commit"), step(4, "Push", st.ahead > 0),
-      h("div", { class: "row", style: "margin-left:auto" }, h("span", { class: "hint mono" }, st.remote ? `${st.ahead} to push · ${st.behind} to pull` : "no remote yet"),
-        h("button", { onclick: act("fetch") }, "fetch"), h("button", { onclick: act("pull") }, "pull"), h("button", { class: "go", onclick: act("push") }, "push"))),
+    h("div", { class: "row", style: "gap:10px" }, h("b", { class: "mono" }, st.branch),
+      h("span", { class: "hint mono" }, st.remote ? (st.ahead || st.behind ? `${st.ahead} to push · ${st.behind} to pull` : "up to date with remote") : "no remote set up yet (push will need one)"),
+      h("div", { class: "row", style: "margin-left:auto" }, h("button", { onclick: act("fetch") }, "check for updates"), st.behind ? h("button", { class: next === "pull" ? "go" : "", onclick: act("pull") }, "pull " + st.behind) : null)),
+    h("div", { class: "card", style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, h("span", {}, nextText), nextBtn),
     st.conflicts.length ? h("div", { class: "card", style: "border-color:var(--amber)" }, h("b", { class: "warn" }, "MERGE CONFLICT"), h("p", { class: "hint" }, "These files need a decision: " + st.conflicts.join(", ")),
       h("div", { class: "row" }, h("button", { class: "ai", onclick: () => { store.set("draft:" + proj.name, `Resolve the merge conflicts in: ${st.conflicts.join(", ")}. Keep both sides' intent, explain your choice, and stage the files. Do not commit.`); go(proj.name, "chat"); } }, "✦ resolve with Claude"), h("button", { onclick: act("merge-abort") }, "abort merge"))) : null,
     h("div", { class: "split" },
       h("div", { style: "display:flex;flex-direction:column;gap:8px" },
-        h("div", { class: "lbl", style: "margin:0" }, `Ready to commit (${st.staged.length})`), h("div", { class: "card", style: "padding:6px" }, st.staged.length ? st.staged.map((f) => fileRow(f, true)) : h("span", { class: "hint", style: "padding:6px" }, "Nothing staged")),
-        h("div", { class: "lbl", style: "margin:0" }, `Changed, not ready (${st.unstaged.length})`), h("div", { class: "card", style: "padding:6px" }, st.unstaged.length ? st.unstaged.map((f) => fileRow(f, false)) : h("span", { class: "hint", style: "padding:6px" }, "Working tree clean")),
-        st.unstaged.length ? h("button", { style: "align-self:flex-start", onclick: act("stage-all") }, "stage all") : null,
+        ...section("s", "Staged: ready to commit", st.staged, true, "Nothing staged yet"),
+        ...section("u", "Changed, not staged", tracked, false, st.unstaged.length ? "No edits to existing files" : "Everything is committed"),
+        ...(untracked.length ? section("n", "New files, not tracked", untracked, false, "") : []),
         h("div", { class: "lbl", style: "margin:6px 0 0" }, "Message"),
         h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, msg, msgStatus,
-          h("div", { class: "row" }, h("button", { class: "ai", onclick: writeMsg, disabled: !st.staged.length }, "✦ write with Claude"), h("button", { class: "go", style: "margin-left:auto", disabled: !st.staged.length, onclick: () => act("commit", { message: msg.value })() }, "commit")))),
+          h("div", { class: "row" }, h("button", { class: "ai", onclick: writeMsg, disabled: !st.staged.length }, "✦ write with Claude"), h("button", { class: next === "commit" ? "go" : "", style: "margin-left:auto", disabled: !st.staged.length, onclick: () => act("commit", { message: msg.value })() }, "commit " + st.staged.length + " file" + (st.staged.length === 1 ? "" : "s"))))),
       h("div", { style: "display:flex;flex-direction:column;gap:8px" }, h("div", { class: "lbl", style: "margin:0" }, "What changed"), diffBox),
       h("div", { style: "display:flex;flex-direction:column;gap:8px" },
         h("div", { class: "lbl", style: "margin:0" }, "Branches"),
@@ -618,7 +669,7 @@ async function viewDb(main, proj) {
 }
 
 // ---------- diagrams ----------
-const DIAGRAMS = [["tree", "folder tree"], ["imports", "import graph"], ["routes", "expo route map"], ["android", "android modules"], ["erd", "database erd"], ["deploy", "deployment map"]];
+const DIAGRAMS = [["arch", "architecture"], ["tree", "folder tree"], ["imports", "import graph"], ["routes", "expo route map"], ["android", "android modules"], ["erd", "database erd"], ["deploy", "deployment map"]];
 function layoutGraph(d) {
   const W = 190, H = 38, GX = 70, GY = 18;
   const ids = d.nodes.map((n) => n.id), out = new Map(ids.map((i) => [i, []])), indeg = new Map(ids.map((i) => [i, 0]));
@@ -631,12 +682,14 @@ function layoutGraph(d) {
   const cols = new Map();
   for (const i of ids) (cols.get(depth.get(i)) || cols.set(depth.get(i), []).get(depth.get(i))).push(i);
   const pos = new Map(); let maxY = 0;
+  const fo = new Map(d.nodes.map((n) => [n.id, n.folder || ""]));
+  for (const list of cols.values()) list.sort((a, b) => fo.get(a).localeCompare(fo.get(b)));
   for (const [dp, list] of cols) list.forEach((id, r) => { pos.set(id, { x: 20 + dp * (W + GX), y: 34 + r * (H + GY) }); maxY = Math.max(maxY, 34 + (r + 1) * (H + GY)); });
   return { pos, W, H, width: 40 + cols.size * (W + GX), height: maxY + 20 };
 }
 function svgOf(d) {
   const NS = "http://www.w3.org/2000/svg", L = layoutGraph(d);
-  const el = (t, a = {}, ...k) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) e.setAttribute(x, v); k.forEach((c) => e.append(c)); return e; };
+  const el = (t, a = {}, ...k) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) { if (typeof v === "function") e.addEventListener(x.slice(2), v); else if (v != null) e.setAttribute(x, v); } k.forEach((c) => e.append(c)); return e; };
   const svg = el("svg", { xmlns: NS, width: L.width, height: Math.max(L.height, 80), viewBox: `0 0 ${L.width} ${Math.max(L.height, 80)}`, style: "background:#0d1117;font-family:ui-monospace,Menlo,Consolas,monospace" });
   svg.append(el("defs", {}, el("marker", { id: "ar", markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: "auto" }, el("path", { d: "M0 0 L8 4 L0 8 Z", fill: "#58a6ff" }))));
   for (const e of d.edges) {
@@ -645,19 +698,21 @@ function svgOf(d) {
     const back = x2 <= x1;
     svg.append(el("path", { d: back ? `M${a.x + L.W / 2} ${a.y} C${a.x + L.W / 2} ${a.y - 30} ${b.x + L.W / 2} ${b.y - 30} ${b.x + L.W / 2} ${b.y}` : `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`, fill: "none", stroke: "#58a6ff", "stroke-width": 1.5, "marker-end": "url(#ar)", opacity: 0.8 }));
   }
-  const colour = { dir: "#3fb950", dynamic: "#d29922", file: "#30363d" };
+  const colour = { dir: "#3fb950", dynamic: "#d29922", file: "#30363d", entry: "#d29922" };
+  const hue = (s) => { let x = 0; for (const c of s || "") x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
   for (const n of d.nodes) {
     const p = L.pos.get(n.id); if (!p) continue;
     const label = n.label.length > 26 ? "…" + n.label.slice(-25) : n.label;
-    svg.append(el("rect", { x: p.x, y: p.y, width: L.W, height: L.H, rx: 8, fill: "#161b22", stroke: colour[n.group] || "#30363d" }),
-      (() => { const t = el("text", { x: p.x + L.W / 2, y: p.y + L.H / 2 + 4, "text-anchor": "middle", fill: "#e6edf3", "font-size": 12 }); t.textContent = label; const ti = el("title"); ti.textContent = n.label; t.append(ti); return t; })());
+    svg.append(el("rect", { x: p.x, y: p.y, width: L.W, height: L.H, rx: 8, fill: "#161b22", stroke: n.folder ? `hsl(${hue(n.folder)} 55% 50%)` : colour[n.group] || "#30363d", "stroke-width": n.group === "entry" ? 3 : 1.5, style: n.desc ? "cursor:pointer" : "", onclick: n.desc ? () => d.onPick && d.onPick(n) : null }),
+      (() => { const t = el("text", { x: p.x + L.W / 2, y: p.y + L.H / 2 + 4, "text-anchor": "middle", fill: "#e6edf3", "font-size": 12 }); t.textContent = label; t.style.pointerEvents = "none"; const ti = el("title"); ti.textContent = n.label + (n.desc ? " — " + n.desc : ""); t.append(ti); return t; })());
   }
   return svg;
 }
 async function viewDiagrams(main, proj) {
-  let type = store.get("diagram:" + proj.name, /Android/.test(proj.tags.join()) ? "android" : "imports"), data = null;
+  let type = store.get("diagram:" + proj.name, /Android/.test(proj.tags.join()) ? "android" : "arch"), data = null;
   const canvas = h("div", { class: "card", style: "overflow:auto;padding:10px;min-height:200px" });
   const notes = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
+  const info = h("div", { class: "card hint" });
   const list = h("div", { style: "display:flex;flex-direction:column;gap:4px" });
   const title = h("div", { class: "lbl", style: "margin:0" });
   const drawList = () => list.replaceChildren(...DIAGRAMS.map(([k, t]) => h("button", { class: "tab" + (k === type ? " on" : ""), style: "justify-content:flex-start", onclick: () => { type = k; store.set("diagram:" + proj.name, k); drawList(); load(); } }, t)));
@@ -665,7 +720,8 @@ async function viewDiagrams(main, proj) {
     canvas.replaceChildren(h("div", { class: "hint" }, "Reading your code…")); notes.replaceChildren();
     try {
       data = await api(`/projects/${proj.name}/diagrams/${type}`);
-      title.textContent = data.title;
+      title.textContent = data.title; info.textContent = data.nodes.some((n) => n.desc) ? "Click a box to see what it does." : "";
+      data.onPick = (n) => { info.textContent = n.id + " — " + n.desc; };
       canvas.replaceChildren(data.nodes.length ? svgOf(data) : h("div", { class: "hint" }, "Nothing to draw for this project."));
       notes.replaceChildren(...(data.notes || []).map((n) => h("div", { class: "card " + (/Circular/.test(n) ? "warn" : "hint") }, n)));
     } catch (e) { data = null; canvas.replaceChildren(h("div", { class: "err" }, e.message)); }
@@ -677,7 +733,7 @@ async function viewDiagrams(main, proj) {
     h("div", { style: "flex:4 1 480px;display:flex;flex-direction:column;gap:10px;min-width:0" }, h("div", { class: "row" }, title, h("div", { class: "row", style: "margin-left:auto" },
       h("button", { class: "go", onclick: load }, "regenerate"), h("button", { onclick: () => data && download(type + ".svg", svgText(), "image/svg+xml") }, "export svg"), h("button", { onclick: toPng }, "export png"),
       h("button", { onclick: guard(async () => { const r = await api(`/projects/${proj.name}/diagrams/save`, { method: "POST", body: { type } }); toast("Saved to " + r.saved + " (commit it to keep it in git)"); }) }, "save to docs/"))),
-      canvas, notes,
+      canvas, info, notes,
       h("div", { class: "row" }, h("button", { class: "ai", onclick: () => data && draft(proj.name, `Explain this ${type} diagram of the project in plain language: what the main parts are, how they connect, and anything surprising. Do not modify files.\n\n${JSON.stringify({ nodes: data.nodes.map((n) => n.label), edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`) }, "✦ explain this diagram"),
         h("button", { class: "ai", onclick: () => data && draft(proj.name, `Using this diagram data, find circular dependencies or tangled areas and suggest the smallest refactors to fix them. Do not modify files yet.\n\n${JSON.stringify({ edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`) }, "✦ find tangles and suggest fixes"))))));
   drawList(); load();

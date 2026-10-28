@@ -312,8 +312,10 @@ async function gitStatus(project) {
   const head = lines.shift() || "";
   const staged = [], unstaged = [];
   for (const l of lines) {
-    const x = l[0], y = l[1], file = l.slice(3);
-    if (x === "?" && y === "?") { unstaged.push({ file, code: "A" }); continue; }
+    const x = l[0], y = l[1];
+    let file = l.slice(3);
+    if (file.length > 1 && file.startsWith('"') && file.endsWith('"')) file = file.slice(1, -1);
+    if (x === "?" && y === "?") { unstaged.push({ file, code: "A", untracked: true }); continue; }
     if (x !== " " && x !== "?") staged.push({ file, code: x });
     if (y !== " ") unstaged.push({ file, code: y });
   }
@@ -447,6 +449,17 @@ function killTree(child) {
     else process.kill(-child.pid, "SIGTERM");
   } catch {}
 }
+// Turn a dead dev server's log into a plain-English reason, plus an optional one-click fix (only "npx expo install ..." is ever offered).
+function diagnosePreview(p) {
+  const text = p.log.join("\n");
+  const inst = text.match(/^\s*(npx expo install [\w@^~.\/ -]+)$/m);
+  if (/required\s+dependencies installed/i.test(text) && inst) return { error: "Web support packages are missing from this project (react-dom / react-native-web).", fix: inst[1].trim() };
+  if (/EADDRINUSE|already in use|Port \d+ is (?:running|being used)/i.test(text)) return { error: "The dev server's port is already in use. Stop the other dev server (or close the other terminal) and retry." };
+  if (/not found|not recognized|ENOENT/i.test(text)) return { error: "A tool needed to start the preview is not installed or not on PATH. See the console for which one." };
+  if (/npm install failed/.test(text) || /ERESOLVE|npm ERR!/.test(text)) return { error: "Installing the project's packages failed. See the console, fix the problem, then retry." };
+  const last = p.log.filter((l) => /error/i.test(l) && !/^\s+at /.test(l)).pop();
+  return { error: "The dev server stopped before it was ready." + (last ? " " + last.trim().slice(0, 200) : " See the console for details.") };
+}
 async function previewStatus(project) {
   const dir = await projectDir(project);
   const stack = await detectStack(dir);
@@ -455,9 +468,11 @@ async function previewStatus(project) {
   const running = !!p && p.child.exitCode === null;
   let url = running ? p.url : null;
   if (plan.kind === "static") url = `/s/${encodeURIComponent(project)}/`;
-  return { plan, running: running || plan.kind === "static", url, expo: p?.expo || null, log: p ? p.log.slice(-60) : [] };
+  const failed = !!p && !running && p.child.exitCode !== null && !p.url;
+  const diag = failed ? diagnosePreview(p) : null;
+  return { plan, running: running || plan.kind === "static", url, expo: p?.expo || null, log: p ? p.log.slice(-60) : [], error: diag?.error || null, fix: diag?.fix || null };
 }
-async function previewStart(project) {
+async function previewStart(project, { fix } = {}) {
   const dir = await projectDir(project);
   const stack = await detectStack(dir);
   const plan = await previewPlan(dir, stack);
@@ -465,12 +480,21 @@ async function previewStart(project) {
   if (!plan.command) throw httpError(400, plan.kind === "android" ? "Android projects run from the Emulator screen, not the web preview." : "Nothing to run for this project.");
   const old = previews.get(project);
   if (old && old.child.exitCode === null) return previewStatus(project);
+  if (fix) {
+    const cmd = old && diagnosePreview(old).fix;
+    if (!cmd) throw httpError(400, "No automatic fix available.");
+    const entry = { child: { exitCode: null, pid: 0, kill() {} }, url: null, log: [`$ ${cmd}`] };
+    previews.set(project, entry);
+    const r = await run("npx", cmd.split(/\s+/).slice(1), dir, { shell: WIN });
+    entry.log.push(...r.out.split("\n").slice(-15));
+    if (r.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project); }
+  }
   if (stack.hasPackage && !exists(path.join(dir, "node_modules"))) {
     const entry = { child: { exitCode: null, pid: 0, kill() {} }, url: null, log: ["Installing packages (npm install)..."] };
     previews.set(project, entry);
     const inst = await run("npm", ["install"], dir, { shell: WIN });
     entry.log.push(...inst.out.split("\n").slice(-15));
-    if (inst.code !== 0) { entry.child = { exitCode: 1 }; throw httpError(500, "npm install failed. See the console."); }
+    if (inst.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project); }
   }
   const child = spawn(plan.command, { cwd: dir, shell: true, detached: !WIN, windowsHide: true, env: previewEnv() });
   const entry = { child, url: null, log: [`$ ${plan.command}`], command: plan.command };
@@ -565,6 +589,7 @@ async function dbRoutes(req, res, m, project, action, url) {
 async function diagramRoutes(req, res, m, project, type) {
   const dir = await projectDir(project);
   const build = async (t) => {
+    if (t === "arch") return dg.architecture(dir, project);
     if (t === "tree") return dg.folderTree(dir, project);
     if (t === "imports") return dg.importGraph(dir, project);
     if (t === "routes") return dg.routeMap(dir, project);
@@ -669,7 +694,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (a === "projects" && p && b === "preview") {
         if (m === "GET") return json(res, 200, await previewStatus(p));
-        if (m === "POST" && c === "start") return json(res, 200, await previewStart(p));
+        if (m === "POST" && c === "start") return json(res, 200, await previewStart(p, await readBody(req)));
         if (m === "POST" && c === "stop") return json(res, 200, previewStop(p));
       }
       if (a === "projects" && p && b === "designs" && m === "GET") return json(res, 200, await listDesigns(p));
