@@ -865,47 +865,74 @@ async function viewDb(main, proj) {
 
 // ---------- diagrams ----------
 const DIAGRAMS = [["arch", "architecture"], ["tree", "folder tree"], ["imports", "import graph"], ["routes", "expo route map"], ["android", "android modules"], ["erd", "database erd"], ["deploy", "deployment map"]];
+// Vertical layout: one band per dependency layer, wrapped to a fixed width so there is never horizontal scrolling.
+// Edges are merged per pair (one line, arrowheads show one-way or two-way) and only drawn bright for the picked node.
 function layoutGraph(d) {
-  const W = 190, H = 38, GX = 70, GY = 18;
+  const COLS = 4, W = 168, H = 38, GX = 22, GY = 14, BAND = 34, PAD = 16;
   const ids = d.nodes.map((n) => n.id), out = new Map(ids.map((i) => [i, []])), indeg = new Map(ids.map((i) => [i, 0]));
-  for (const e of d.edges) if (out.has(e.from) && out.has(e.to)) { out.get(e.from).push(e.to); indeg.set(e.to, indeg.get(e.to) + 1); }
+  for (const e of d.edges) if (out.has(e.from) && out.has(e.to) && e.from !== e.to) { out.get(e.from).push(e.to); indeg.set(e.to, indeg.get(e.to) + 1); }
   const depth = new Map();
   const roots = ids.filter((i) => indeg.get(i) === 0);
   const queue = (roots.length ? roots : ids.slice(0, 1)).map((i) => (depth.set(i, 0), i));
   while (queue.length) { const n = queue.shift(); for (const t of out.get(n)) if (!depth.has(t)) { depth.set(t, depth.get(n) + 1); queue.push(t); } }
   for (const i of ids) if (!depth.has(i)) depth.set(i, 0);
-  const cols = new Map();
-  for (const i of ids) (cols.get(depth.get(i)) || cols.set(depth.get(i), []).get(depth.get(i))).push(i);
-  const pos = new Map(); let maxY = 0;
+  const layers = new Map();
+  for (const i of ids) (layers.get(depth.get(i)) || layers.set(depth.get(i), []).get(depth.get(i))).push(i);
   const fo = new Map(d.nodes.map((n) => [n.id, n.folder || ""]));
-  for (const list of cols.values()) list.sort((a, b) => fo.get(a).localeCompare(fo.get(b)));
-  for (const [dp, list] of cols) list.forEach((id, r) => { pos.set(id, { x: 20 + dp * (W + GX), y: 34 + r * (H + GY) }); maxY = Math.max(maxY, 34 + (r + 1) * (H + GY)); });
-  return { pos, W, H, width: 40 + cols.size * (W + GX), height: maxY + 20 };
+  const pos = new Map(); let y = PAD;
+  const width = PAD * 2 + COLS * W + (COLS - 1) * GX;
+  for (const k of [...layers.keys()].sort((a, b) => a - b)) {
+    const list = layers.get(k).sort((a, b) => fo.get(a).localeCompare(fo.get(b)));
+    list.forEach((id, i) => pos.set(id, { x: PAD + (i % COLS) * (W + GX), y: y + Math.floor(i / COLS) * (H + GY) }));
+    y += Math.ceil(list.length / COLS) * (H + GY) + BAND;
+  }
+  return { pos, W, H, width, height: y };
 }
 function svgOf(d) {
   const NS = "http://www.w3.org/2000/svg", L = layoutGraph(d);
   const el = (t, a = {}, ...k) => { const e = document.createElementNS(NS, t); for (const [x, v] of Object.entries(a)) { if (typeof v === "function") e.addEventListener(x.slice(2), v); else if (v != null) e.setAttribute(x, v); } k.forEach((c) => e.append(c)); return e; };
-  const svg = el("svg", { xmlns: NS, width: L.width, height: Math.max(L.height, 80), viewBox: `0 0 ${L.width} ${Math.max(L.height, 80)}`, style: "background:#0d1117;font-family:ui-monospace,Menlo,Consolas,monospace" });
-  svg.append(el("defs", {}, el("marker", { id: "ar", markerWidth: 8, markerHeight: 8, refX: 7, refY: 4, orient: "auto" }, el("path", { d: "M0 0 L8 4 L0 8 Z", fill: "#58a6ff" }))));
+  const svg = el("svg", { xmlns: NS, viewBox: `0 0 ${L.width} ${Math.max(L.height, 80)}`, style: "background:#0d1117;font-family:ui-monospace,Menlo,Consolas,monospace" });
+  const mk = (id, orient) => el("marker", { id, markerWidth: 7, markerHeight: 7, refX: 6, refY: 3.5, orient }, el("path", { d: "M0 0 L7 3.5 L0 7 Z", fill: "#58a6ff" }));
+  svg.append(el("defs", {}, mk("ar", "auto"), mk("as", "auto-start-reverse")));
+  // merge a->b and b->a into one two-way edge
+  const pairs = new Map();
   for (const e of d.edges) {
-    const a = L.pos.get(e.from), b = L.pos.get(e.to); if (!a || !b) continue;
-    const x1 = a.x + L.W, y1 = a.y + L.H / 2, x2 = b.x, y2 = b.y + L.H / 2, mx = (x1 + x2) / 2;
-    const back = x2 <= x1;
-    svg.append(el("path", { d: back ? `M${a.x + L.W / 2} ${a.y} C${a.x + L.W / 2} ${a.y - 30} ${b.x + L.W / 2} ${b.y - 30} ${b.x + L.W / 2} ${b.y}` : `M${x1} ${y1} C${mx} ${y1} ${mx} ${y2} ${x2} ${y2}`, fill: "none", stroke: "#58a6ff", "stroke-width": 1.5, "marker-end": "url(#ar)", opacity: 0.8 }));
+    if (e.from === e.to || !L.pos.has(e.from) || !L.pos.has(e.to)) continue;
+    const [a, b] = e.from < e.to ? [e.from, e.to] : [e.to, e.from], k = a + "\u0000" + b, p = pairs.get(k) || { a, b, ab: false, ba: false };
+    if (e.from === a) p.ab = true; else p.ba = true;
+    pairs.set(k, p);
   }
+  const paths = [];
+  for (const p of pairs.values()) {
+    const A = L.pos.get(p.a), B = L.pos.get(p.b), down = B.y >= A.y, [top, bot] = down ? [A, B] : [B, A];
+    const x1 = top.x + L.W / 2, y1 = top.y + L.H, x2 = bot.x + L.W / 2, y2 = bot.y, dy = Math.max(30, Math.abs(y2 - y1) / 2);
+    const same = Math.abs(A.y - B.y) < 1;
+    const dd = same ? `M${A.x + L.W / 2} ${A.y} C${A.x + L.W / 2} ${A.y - 24} ${B.x + L.W / 2} ${B.y - 24} ${B.x + L.W / 2} ${B.y}` : `M${x1} ${y1} C${x1} ${y1 + dy} ${x2} ${y2 - dy} ${x2} ${y2}`;
+    const twoWay = p.ab && p.ba;
+    // arrow at the end of the path points to the lower/later node; flip if the import goes the other way
+    const importsDown = down ? p.ab : p.ba, importsUp = down ? p.ba : p.ab;
+    const path = el("path", { d: dd, fill: "none", stroke: "#58a6ff", "stroke-width": twoWay ? 1.6 : 1.1, "stroke-dasharray": twoWay ? "5 3" : null, opacity: 0.14,
+      "marker-end": importsDown || same ? "url(#ar)" : null, "marker-start": importsUp ? "url(#as)" : null });
+    path.dataset.a = p.a; path.dataset.b = p.b;
+    paths.push(path); svg.append(path);
+  }
+  let picked = null;
+  const light = (id) => { picked = picked === id ? null : id; paths.forEach((p) => { const on = picked && (p.dataset.a === picked || p.dataset.b === picked); p.setAttribute("opacity", on ? 0.95 : picked ? 0.04 : 0.14); p.setAttribute("stroke-width", on ? 2 : 1.1); }); };
   const colour = { dir: "#3fb950", dynamic: "#d29922", file: "#30363d", entry: "#d29922" };
   const hue = (s) => { let x = 0; for (const c of s || "") x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
   for (const n of d.nodes) {
     const p = L.pos.get(n.id); if (!p) continue;
-    const label = n.label.length > 26 ? "…" + n.label.slice(-25) : n.label;
-    svg.append(el("rect", { x: p.x, y: p.y, width: L.W, height: L.H, rx: 8, fill: "#161b22", stroke: n.folder ? `hsl(${hue(n.folder)} 55% 50%)` : colour[n.group] || "#30363d", "stroke-width": n.group === "entry" ? 3 : 1.5, style: n.desc ? "cursor:pointer" : "", onclick: n.desc ? () => d.onPick && d.onPick(n) : null }),
+    const label = n.label.length > 24 ? "…" + n.label.slice(-23) : n.label;
+    const g = el("g", { style: "cursor:pointer", onclick: () => { light(n.id); d.onPick && n.desc && d.onPick(n); } });
+    g.append(el("rect", { x: p.x, y: p.y, width: L.W, height: L.H, rx: 8, fill: "#161b22", stroke: n.folder ? `hsl(${hue(n.folder)} 55% 50%)` : colour[n.group] || "#30363d", "stroke-width": n.group === "entry" ? 3 : 1.5 }),
       (() => { const t = el("text", { x: p.x + L.W / 2, y: p.y + L.H / 2 + 4, "text-anchor": "middle", fill: "#e6edf3", "font-size": 12 }); t.textContent = label; t.style.pointerEvents = "none"; const ti = el("title"); ti.textContent = n.label + (n.desc ? " — " + n.desc : ""); t.append(ti); return t; })());
+    svg.append(g);
   }
   return svg;
 }
 async function viewDiagrams(main, proj) {
   let type = store.get("diagram:" + proj.name, /Android/.test(proj.tags.join()) ? "android" : "arch"), data = null;
-  const canvas = h("div", { class: "card", style: "overflow:auto;padding:10px;min-height:200px" });
+  const canvas = h("div", { class: "card diagram-canvas", style: "padding:10px;min-height:200px" });
   const notes = h("div", { style: "display:flex;flex-direction:column;gap:6px" });
   const info = h("div", { class: "card hint" });
   const list = h("div", { style: "display:flex;flex-direction:column;gap:4px" });
@@ -921,8 +948,8 @@ async function viewDiagrams(main, proj) {
       notes.replaceChildren(...(data.notes || []).map((n) => h("div", { class: "card " + (/Circular/.test(n) ? "warn" : "hint") }, n)));
     } catch (e) { data = null; canvas.replaceChildren(h("div", { class: "err" }, e.message)); }
   };
-  const svgText = () => new XMLSerializer().serializeToString(canvas.querySelector("svg"));
-  const toPng = () => { const s = canvas.querySelector("svg"); if (!s) return; const img = new Image(); img.onload = () => { const c = h("canvas", { width: s.width.baseVal.value, height: s.height.baseVal.value }); c.getContext("2d").drawImage(img, 0, 0); c.toBlob((b) => { const a = h("a", { href: URL.createObjectURL(b), download: type + ".png" }); document.body.append(a); a.click(); a.remove(); }); }; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText()); };
+  const svgText = () => { const s = canvas.querySelector("svg").cloneNode(true), [, , w, hh] = s.getAttribute("viewBox").split(" "); s.setAttribute("width", w); s.setAttribute("height", hh); return new XMLSerializer().serializeToString(s); };
+  const toPng = () => { const s = canvas.querySelector("svg"); if (!s) return; const img = new Image(); img.onload = () => { const c = h("canvas", { width: s.viewBox.baseVal.width, height: s.viewBox.baseVal.height }); c.getContext("2d").drawImage(img, 0, 0); c.toBlob((b) => { const a = h("a", { href: URL.createObjectURL(b), download: type + ".png" }); document.body.append(a); a.click(); a.remove(); }); }; img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svgText()); };
   main.append(topbar(proj, "Diagrams"), h("div", { class: "pad" }, h("div", { class: "split", style: "align-items:flex-start" },
     h("div", { style: "flex:0 1 190px;display:flex;flex-direction:column;gap:6px" }, h("div", { class: "lbl", style: "margin:0" }, "Diagram type"), list),
     h("div", { style: "flex:4 1 480px;display:flex;flex-direction:column;gap:10px;min-width:0" }, h("div", { class: "row" }, title, h("div", { class: "row", style: "margin-left:auto" },

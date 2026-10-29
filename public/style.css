@@ -147,3 +147,21 @@ button.sm{min-height:28px;padding:3px 9px;font-size:11px}
   .chatcol{flex:none;min-height:80vh}.workcol{flex:none;min-height:80vh}
   .codewrap{flex-direction:column}.ctree{flex:none;max-height:240px}
 }
+
+/* Rails auto-collapse: icons only until hovered/focused, then expand over the content without shifting it. */
+@media (min-width:761px){
+  #sidebar,#apprail{position:relative;z-index:5;transition:width .15s,flex-basis .15s,margin .15s;overflow:hidden}
+  #sidebar{width:60px;flex:0 0 60px;padding:10px 8px;align-items:center}
+  #sidebar .lab{display:none}#sidebar .rhead{flex-direction:column}#sidebar .nav{padding:6px}
+  #apprail{width:64px;flex:0 0 64px}
+  #apprail .appchip small{display:none}
+  #sidebar:hover,#sidebar:focus-within{width:220px;flex-basis:60px;margin-right:-160px;padding:12px;align-items:stretch;overflow:auto;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  #sidebar:hover .lab,#sidebar:focus-within .lab{display:inline}
+  #sidebar:hover .rhead,#sidebar:focus-within .rhead{flex-direction:row}
+  #sidebar:hover .nav,#sidebar:focus-within .nav{padding:8px 10px}
+  #apprail:hover,#apprail:focus-within{width:150px;flex-basis:64px;margin-right:-86px;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  #apprail:hover .appchip,#apprail:focus-within .appchip{flex-direction:row;gap:8px;justify-content:flex-start}
+  #apprail:hover .appchip small,#apprail:focus-within .appchip small{display:inline;font-size:12px;max-width:90px}
+}
+.diagram-canvas{overflow-x:hidden}
+.diagram-canvas svg{display:block;width:100%;height:auto}
