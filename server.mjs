@@ -8,6 +8,7 @@ import { existsSync, statSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import crypto from "node:crypto";
 import { templates } from "./templates.mjs";
 import * as integ from "./integrations.mjs";
 import * as db from "./db.mjs";
@@ -303,6 +304,124 @@ async function saveSkill(project, s) {
   await fs.writeFile(path.join(dir, "SKILL.md"), `---\nname: ${s.name}\ndescription: ${oneLine(s.description)}\n---\n\n${s.prompt.trim()}\n`);
 }
 
+// ---------- apps inside a project (monorepo-ish) ----------
+const APP_MARKERS = ["package.json", "build.gradle", "build.gradle.kts", "app.json", "wrangler.toml", "wrangler.jsonc", "index.html"];
+const NOT_APPS = new Set(["design", "docs", "public", "assets", "static", "coverage", "supabase", "scripts", "test", "tests", "e2e", "android", "ios"]);
+const isAppDir = (d) => APP_MARKERS.some((f) => exists(path.join(d, f)));
+async function subDirs(dir) {
+  try { return (await fs.readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP.has(e.name)).map((e) => e.name); } catch { return []; }
+}
+async function detectApps(project) {
+  const dir = await projectDir(project);
+  const rootApp = { id: "", name: project, kind: (await detectStack(dir)).primary, root: true };
+  if (["settings.gradle", "settings.gradle.kts"].some((f) => exists(path.join(dir, f)))) return [rootApp];
+  const ids = [];
+  for (const n of await subDirs(dir)) {
+    if (n === "apps" || n === "packages") {
+      for (const c of await subDirs(path.join(dir, n))) if (isAppDir(path.join(dir, n, c))) ids.push(`${n}/${c}`);
+    } else if (!NOT_APPS.has(n) && isAppDir(path.join(dir, n))) ids.push(n);
+  }
+  if (!ids.length) return [rootApp];
+  const apps = await Promise.all(ids.slice(0, 16).map(async (id) => ({ id, name: id.split("/").pop(), kind: (await detectStack(path.join(dir, id))).primary })));
+  const rootHasMarker = APP_MARKERS.filter((f) => f !== "index.html").some((f) => exists(path.join(dir, f)));
+  return rootHasMarker ? [rootApp, ...apps] : apps;
+}
+// Resolve an app (relative folder) inside the project; never leaves the project folder.
+async function scopedDir(project, app) {
+  const root = await projectDir(project);
+  if (!app) return root;
+  if (typeof app !== "string" || app.includes("\0") || path.isAbsolute(app) || app.split(/[\\/]/).some((s) => !s || s === "." || s === ".." || s.startsWith("."))) throw httpError(400, "Bad app");
+  const dir = path.resolve(root, app);
+  if (!dir.startsWith(root + path.sep) || !exists(dir) || !statSync(dir).isDirectory()) throw httpError(404, "No such app");
+  return dir;
+}
+
+// ---------- read-only code browser (confined to the app folder; no dotfiles or secret-looking files) ----------
+const SECRET_RE = /secret|credential|password|\.(pem|key|p12|pfx|jks|keystore|tfvars)$|^id_(rsa|dsa|ecdsa|ed25519)|^google-services\.json$|^local\.properties$|^keystore\.properties$|^serviceAccount/i;
+const hiddenName = (s) => s === "." || s === ".." || s.startsWith(".") || SKIP.has(s) || SECRET_RE.test(s) || s.includes("\0");
+async function resolveInApp(project, app, rel) {
+  const base = await scopedDir(project, app);
+  const segs = String(rel || "").split(/[\\/]/).filter(Boolean);
+  if (segs.some(hiddenName)) throw httpError(403, "Not available");
+  const realBase = await fs.realpath(base);
+  const real = await fs.realpath(path.resolve(base, ...segs));
+  if (real !== realBase && !real.startsWith(realBase + path.sep)) throw httpError(403, "Outside the project");
+  return { target: real, rel: segs.join("/") };
+}
+async function listFiles(project, app, rel) {
+  const { target, rel: r } = await resolveInApp(project, app, rel);
+  const es = (await fs.readdir(target, { withFileTypes: true })).filter((e) => !hiddenName(e.name) && (e.isDirectory() || e.isFile()));
+  es.sort((a, b) => (b.isDirectory() - a.isDirectory()) || a.name.localeCompare(b.name));
+  return { path: r, entries: es.slice(0, 400).map((e) => ({ name: e.name, dir: e.isDirectory() })) };
+}
+async function readFileApi(project, app, rel) {
+  const { target, rel: r } = await resolveInApp(project, app, rel);
+  const st = await fs.stat(target);
+  if (!st.isFile()) throw httpError(400, "Not a file");
+  if (st.size > 400_000) return { path: r, size: st.size, tooLarge: true };
+  const buf = await fs.readFile(target);
+  if (buf.subarray(0, 8000).includes(0)) return { path: r, size: st.size, binary: true };
+  return { path: r, size: st.size, content: buf.toString("utf8") };
+}
+
+// ---------- chat sessions (kept under ~/ClaudeWorkbench, never in the project) ----------
+const CHATS = path.join(HOME, "chats.json");
+const CHAT_DIR = path.join(HOME, "chats");
+let chatLock = Promise.resolve();
+function chatTx(fn) { // serialise read-modify-write of chats.json
+  const next = chatLock.then(async () => {
+    let all = {};
+    try { all = JSON.parse(await fs.readFile(CHATS, "utf8")); } catch {}
+    const r = await fn(all);
+    await fs.mkdir(HOME, { recursive: true });
+    await fs.writeFile(CHATS, JSON.stringify(all, null, 2));
+    return r;
+  });
+  chatLock = next.catch(() => {});
+  return next;
+}
+const chatId = (s) => typeof s === "string" && /^[a-f0-9]{12}$/.test(s);
+const transcriptFile = (id) => path.join(CHAT_DIR, `${id}.json`);
+async function readTranscript(id) { try { return JSON.parse(await fs.readFile(transcriptFile(id), "utf8")); } catch { return []; } }
+async function appendTranscript(id, msgs) {
+  if (!msgs.length) return;
+  await fs.mkdir(CHAT_DIR, { recursive: true });
+  const all = (await readTranscript(id)).concat(msgs).slice(-400);
+  await fs.writeFile(transcriptFile(id), JSON.stringify(all));
+}
+const cleanTitle = (s) => oneLine(s).slice(0, 80);
+async function chatsRoutes(req, res, m, project, id, url) {
+  await projectDir(project);
+  if (!id) {
+    if (m === "GET") {
+      const app = url.searchParams.get("app");
+      const all = await chatTx(async (a) => Object.values(a));
+      const list = all.filter((c) => c.project === project && (app === null || c.app === app)).sort((x, y) => y.updated - x.updated);
+      return json(res, 200, list.map(({ sessionId, ...c }) => c));
+    }
+    if (m === "POST") {
+      const body = await readBody(req);
+      await scopedDir(project, body.app || "");
+      const rec = { id: crypto.randomBytes(6).toString("hex"), project, app: body.app || "", title: cleanTitle(body.title) || "New chat", sessionId: "", created: Date.now(), updated: Date.now() };
+      await chatTx(async (a) => { a[rec.id] = rec; });
+      const { sessionId, ...pub } = rec;
+      return json(res, 201, pub);
+    }
+  } else if (chatId(id)) {
+    const rec = await chatTx(async (a) => a[id]);
+    if (!rec || rec.project !== project) throw httpError(404, "No such chat");
+    if (m === "GET") { const { sessionId, ...pub } = rec; return json(res, 200, { chat: pub, messages: await readTranscript(id) }); }
+    if (m === "PUT") {
+      const title = cleanTitle((await readBody(req)).title);
+      if (!title) throw httpError(400, "Title is required");
+      await chatTx(async (a) => { a[id].title = title; });
+      return json(res, 200, { ok: true });
+    }
+    if (m === "DELETE") { await chatTx(async (a) => { delete a[id]; }); await fs.rm(transcriptFile(id), { force: true }); return json(res, 200, { ok: true }); }
+  }
+  return json(res, 404, { error: "Not found" });
+}
+
 // ---------- git ----------
 async function gitStatus(project) {
   const dir = await projectDir(project);
@@ -381,8 +500,15 @@ async function gitLog(project) {
 }
 
 // ---------- chat: stream the claude CLI as server-sent events ----------
-async function chat(req, res, { project, prompt, sessionId, agent, permissionMode }) {
-  const cwd = await projectDir(project);
+async function chat(req, res, { project, prompt, sessionId, agent, permissionMode, app, chatId: cid }) {
+  let rec = null;
+  if (cid) {
+    if (!chatId(cid)) throw httpError(400, "Bad chat id");
+    rec = await chatTx(async (a) => a[cid]);
+    if (!rec || rec.project !== project) throw httpError(404, "No such chat");
+    sessionId = rec.sessionId; app = rec.app;
+  }
+  const cwd = await scopedDir(project, app || "");
   if (!prompt || typeof prompt !== "string") throw httpError(400, "Empty prompt");
   const modes = ["default", "acceptEdits", "plan"]; // bypassPermissions deliberately not offered
   const mode = modes.includes(permissionMode) ? permissionMode : "acceptEdits";
@@ -391,6 +517,21 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
   const finalPrompt = agent && safeName(agent) ? `Use the ${agent} subagent for this task:\n\n${prompt}` : prompt;
 
+  const msgs = [];
+  let newSession = "";
+  if (rec) {
+    await chatTx(async (a) => { const c = a[cid]; if (c) { c.updated = Date.now(); if (c.title === "New chat") c.title = cleanTitle(prompt) || "New chat"; } });
+    await appendTranscript(cid, [{ r: "me", t: prompt.slice(0, 20000) }]);
+  }
+  const record = (ev) => {
+    if (ev.session_id) newSession = ev.session_id;
+    if (ev.type === "assistant") {
+      for (const b of ev.message?.content || []) {
+        if (b.type === "text" && b.text) { const l = msgs[msgs.length - 1]; if (l && l.r === "ai") l.t += "\n" + b.text; else msgs.push({ r: "ai", t: b.text }); }
+        if (b.type === "tool_use") { const i = b.input || {}; msgs.push({ r: "tool", n: b.name, t: String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || "").slice(0, 200) }); }
+      }
+    }
+  };
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
   const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
 
@@ -407,7 +548,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
       const line = buf.slice(0, i).trim();
       buf = buf.slice(i + 1);
       if (!line) continue;
-      try { send(JSON.parse(line)); } catch { send({ type: "raw", text: line }); }
+      try { const ev = JSON.parse(line); record(ev); send(ev); } catch { send({ type: "raw", text: line }); }
     }
   });
   child.stderr.on("data", (d) => send({ type: "stderr", text: String(d) }));
@@ -415,12 +556,20 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
     send({ type: "fatal", text: `Could not start "${CLAUDE_BIN}": ${e.message}. Install Claude Code (npm i -g @anthropic-ai/claude-code) and run "claude" once to log in.` });
     res.end();
   });
-  child.on("close", (code) => { send({ type: "done", code }); res.end(); });
+  child.on("close", async (code) => {
+    if (rec) {
+      for (const x of msgs) x.t = String(x.t).slice(0, 20000);
+      await appendTranscript(cid, msgs).catch(() => {});
+      await chatTx(async (a) => { const c = a[cid]; if (c) { if (newSession) c.sessionId = newSession; c.updated = Date.now(); } }).catch(() => {});
+    }
+    send({ type: "done", code }); res.end();
+  });
   res.on("close", () => { if (child.exitCode === null) child.kill(); });
 }
 
 // ---------- preview: run the project's dev server and report its URL ----------
-const previews = new Map(); // project -> { child, url, log[], command }
+const previews = new Map(); // "project\0app" -> { child, url, log[], command }
+const pkey = (project, app) => `${project}\0${app || ""}`;
 
 // Empty CI breaks Expo's env parser ("is not a boolean"), so remove it instead of blanking it.
 function previewEnv() {
@@ -460,45 +609,46 @@ function diagnosePreview(p) {
   const last = p.log.filter((l) => /error/i.test(l) && !/^\s+at /.test(l)).pop();
   return { error: "The dev server stopped before it was ready." + (last ? " " + last.trim().slice(0, 200) : " See the console for details.") };
 }
-async function previewStatus(project) {
-  const dir = await projectDir(project);
+async function previewStatus(project, app = "") {
+  const dir = await scopedDir(project, app);
   const stack = await detectStack(dir);
   const plan = await previewPlan(dir, stack);
-  const p = previews.get(project);
+  const p = previews.get(pkey(project, app));
   const running = !!p && p.child.exitCode === null;
   let url = running ? p.url : null;
-  if (plan.kind === "static") url = `/s/${encodeURIComponent(project)}/`;
+  if (plan.kind === "static") url = `/s/${encodeURIComponent(project)}/${app ? app.split("/").map(encodeURIComponent).join("/") + "/" : ""}`;
   const failed = !!p && !running && p.child.exitCode !== null && !p.url;
   const diag = failed ? diagnosePreview(p) : null;
   return { plan, running: running || plan.kind === "static", url, expo: p?.expo || null, log: p ? p.log.slice(-60) : [], error: diag?.error || null, fix: diag?.fix || null };
 }
-async function previewStart(project, { fix } = {}) {
-  const dir = await projectDir(project);
+async function previewStart(project, app = "", { fix } = {}) {
+  const dir = await scopedDir(project, app);
+  const key = pkey(project, app);
   const stack = await detectStack(dir);
   const plan = await previewPlan(dir, stack);
-  if (plan.kind === "static") return previewStatus(project);
+  if (plan.kind === "static") return previewStatus(project, app);
   if (!plan.command) throw httpError(400, plan.kind === "android" ? "Android projects run from the Emulator screen, not the web preview." : "Nothing to run for this project.");
-  const old = previews.get(project);
-  if (old && old.child.exitCode === null) return previewStatus(project);
+  const old = previews.get(key);
+  if (old && old.child.exitCode === null) return previewStatus(project, app);
   if (fix) {
     const cmd = old && diagnosePreview(old).fix;
     if (!cmd) throw httpError(400, "No automatic fix available.");
     const entry = { child: { exitCode: null, pid: 0, kill() {} }, url: null, log: [`$ ${cmd}`] };
-    previews.set(project, entry);
+    previews.set(key, entry);
     const r = await run("npx", cmd.split(/\s+/).slice(1), dir, { shell: WIN });
     entry.log.push(...r.out.split("\n").slice(-15));
-    if (r.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project); }
+    if (r.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project, app); }
   }
   if (stack.hasPackage && !exists(path.join(dir, "node_modules"))) {
     const entry = { child: { exitCode: null, pid: 0, kill() {} }, url: null, log: ["Installing packages (npm install)..."] };
-    previews.set(project, entry);
+    previews.set(key, entry);
     const inst = await run("npm", ["install"], dir, { shell: WIN });
     entry.log.push(...inst.out.split("\n").slice(-15));
-    if (inst.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project); }
+    if (inst.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project, app); }
   }
   const child = spawn(plan.command, { cwd: dir, shell: true, detached: !WIN, windowsHide: true, env: previewEnv() });
   const entry = { child, url: null, log: [`$ ${plan.command}`], command: plan.command };
-  previews.set(project, entry);
+  previews.set(key, entry);
   const onData = (d) => {
     for (const line of String(d).replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split(/\r?\n/)) {
       if (!line.trim()) continue;
@@ -513,10 +663,10 @@ async function previewStart(project, { fix } = {}) {
   child.stdout.on("data", onData);
   child.stderr.on("data", onData);
   child.on("close", (c) => entry.log.push(`(process ended, code ${c})`));
-  return previewStatus(project);
+  return previewStatus(project, app);
 }
-function previewStop(project) {
-  const p = previews.get(project);
+function previewStop(project, app = "") {
+  const p = previews.get(pkey(project, app));
   if (p) killTree(p.child);
   return { ok: true };
 }
@@ -586,8 +736,8 @@ async function dbRoutes(req, res, m, project, action, url) {
 }
 
 // ---------- diagram routes ----------
-async function diagramRoutes(req, res, m, project, type) {
-  const dir = await projectDir(project);
+async function diagramRoutes(req, res, m, project, type, app) {
+  const dir = await scopedDir(project, app);
   const build = async (t) => {
     if (t === "arch") return dg.architecture(dir, project);
     if (t === "tree") return dg.folderTree(dir, project);
@@ -614,8 +764,8 @@ async function diagramRoutes(req, res, m, project, type) {
 }
 
 // ---------- android routes ----------
-async function androidRoutes(req, res, m, project, action) {
-  const dir = await projectDir(project);
+async function androidRoutes(req, res, m, project, action, app) {
+  const dir = await scopedDir(project, app);
   const serial = new URL(req.url, "http://x").searchParams.get("serial") || "";
   if (m === "GET" && action === "status") return json(res, 200, await droid.status(dir));
   if (m === "GET" && action === "screenshot") { const png = await droid.screenshot(serial); res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(png); }
@@ -693,10 +843,14 @@ const server = http.createServer(async (req, res) => {
         if (m === "POST" && c) return json(res, 200, await gitAction(p, c, await readBody(req)));
       }
       if (a === "projects" && p && b === "preview") {
-        if (m === "GET") return json(res, 200, await previewStatus(p));
-        if (m === "POST" && c === "start") return json(res, 200, await previewStart(p, await readBody(req)));
-        if (m === "POST" && c === "stop") return json(res, 200, previewStop(p));
+        const app = url.searchParams.get("app") || "";
+        if (m === "GET") return json(res, 200, await previewStatus(p, app));
+        if (m === "POST" && c === "start") return json(res, 200, await previewStart(p, app, await readBody(req)));
+        if (m === "POST" && c === "stop") { await scopedDir(p, app); return json(res, 200, previewStop(p, app)); }
       }
+      if (a === "projects" && p && b === "apps" && m === "GET") return json(res, 200, await detectApps(p));
+      if (a === "projects" && p && b === "chats") return await chatsRoutes(req, res, m, p, c, url);
+      if (a === "projects" && p && b === "files" && m === "GET") return json(res, 200, c === "read" ? await readFileApi(p, url.searchParams.get("app") || "", url.searchParams.get("path")) : await listFiles(p, url.searchParams.get("app") || "", url.searchParams.get("path")));
       if (a === "projects" && p && b === "designs" && m === "GET") return json(res, 200, await listDesigns(p));
       if (a === "accounts") {
         const cfg = await loadConfig();
@@ -715,8 +869,8 @@ const server = http.createServer(async (req, res) => {
         if (m === "POST" && c === "pr") return json(res, 200, await integ.ghCreatePr(repo, await readBody(req)));
       }
       if (a === "projects" && p && b === "db") return await dbRoutes(req, res, m, p, c, url);
-      if (a === "projects" && p && b === "diagrams") return await diagramRoutes(req, res, m, p, c);
-      if (a === "projects" && p && b === "android") return await androidRoutes(req, res, m, p, c);
+      if (a === "projects" && p && b === "diagrams") return await diagramRoutes(req, res, m, p, c, url.searchParams.get("app") || "");
+      if (a === "projects" && p && b === "android") return await androidRoutes(req, res, m, p, c, url.searchParams.get("app") || "");
       if (a === "chat" && m === "POST") return await chat(req, res, await readBody(req));
       return json(res, 404, { error: "Not found" });
     }

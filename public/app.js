@@ -15,7 +15,9 @@ function h(tag, props = {}, ...kids) {
   return el;
 }
 
+const APP_SCOPED = /^\/projects\/[^/?]+\/(preview|diagrams|android)\b/;
 async function api(path, opts = {}) {
+  if (APP_SCOPED.test(path) && !/[?&]app=/.test(path)) path += (path.includes("?") ? "&" : "?") + "app=" + encodeURIComponent(ui.app || "");
   const res = await fetch("/api" + path, {
     method: opts.method || "GET",
     headers: opts.body ? { "content-type": "application/json" } : undefined,
@@ -39,62 +41,337 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
 };
 
-// ---------- routing ----------
+// ---------- routing + shell ----------
+const enc = encodeURIComponent;
+const topbar = () => document.createDocumentFragment(); // old per-page top bars are gone; panels carry their own headers
+const ui = { project: null, proj: null, app: "", apps: [], tab: "preview", drawer: null, chatId: null, gitTimer: null };
+const TABS = [["preview", "Preview"], ["code", "Code"], ["diagrams", "Architecture"], ["design", "Design"], ["db", "Database"], ["device", "Emulator"], ["links", "Links"]];
+const hueOf = (s) => { let x = 0; for (const c of s || "") x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
+const dotEl = (name, cls = "") => h("span", { class: "dot " + cls, style: `background:hsl(${hueOf(name)} 55% 38%)` }, (name || "?")[0].toUpperCase());
+
 const route = () => {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
-  if (p[0] === "p" && p[1]) return { project: p[1], view: p[2] || "overview" };
+  if (p[0] === "p" && p[1]) return { project: p[1], view: p[2] || "" };
   if (p[0] === "settings") return { project: null, view: "settings" };
   return { project: null, view: "home" };
 };
-const go = (project, view) => { location.hash = project ? `#/p/${encodeURIComponent(project)}/${view}` : view === "settings" ? "#/settings" : "#/"; };
+const go = (project, view) => { location.hash = project ? `#/p/${enc(project)}` : view === "settings" ? "#/settings" : "#/"; };
 
 async function refreshProjects() { state.projects = await api("/projects"); }
+const isAndroid = () => !!ui.proj && (ui.proj.tags.includes("Android/Gradle") || ui.apps.some((a) => a.kind === "Android/Gradle"));
+const visibleTabs = () => TABS.filter(([k]) => k !== "device" || isAndroid());
 
 async function render() {
   const r = route();
-  stopPolling();
+  stopPolling(); clearInterval(ui.gitTimer);
   try { await refreshProjects(); } catch (e) { toast(e.message); }
   const proj = state.projects.find((p) => p.name === r.project);
   if (r.project && !proj) return go(null, "home");
-  renderSidebar(r, proj);
+  ui.project = proj ? proj.name : null; ui.proj = proj || null; ui.drawer = null;
   const main = $("#main");
   main.replaceChildren();
-  const views = { home: viewHome, settings: viewSettings, overview: viewOverview, chat: viewChat, design: viewDesign, git: viewGit, links: viewLinks, agents: viewAgents, db: viewDb, diagrams: viewDiagrams, device: viewDevice };
-  try { await views[r.view](main, proj); } catch (e) { main.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+  if (!proj) {
+    renderProjectRail(r, null); renderAppRail(null);
+    const page = h("div", { class: "panel page" }); main.append(page);
+    try { await (r.view === "settings" ? viewSettings : viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+    return;
+  }
+  try { ui.apps = await api(`/projects/${enc(proj.name)}/apps`); } catch { ui.apps = []; }
+  if (!ui.apps.length) ui.apps = [{ id: "", name: proj.name, kind: proj.stack, root: true }];
+  const saved = store.get("app:" + proj.name, "");
+  ui.app = ui.apps.some((a) => a.id === saved) ? saved : ui.apps[0].id;
+  const vt = visibleTabs().map(([k]) => k);
+  const wanted = vt.includes(r.view) ? r.view : store.get("tab:" + proj.name, isAndroid() && !proj.tags.some((t) => t === "Expo") ? "device" : "preview");
+  ui.tab = vt.includes(wanted) ? wanted : "preview";
+  renderProjectRail(r, proj); renderAppRail(proj);
+  buildShell(main, proj);
 }
 window.addEventListener("hashchange", render);
 
-const NAV = [
-  ["BUILD"], ["overview", "Overview", "Stack, structure"], ["chat", "Chat + preview", "Ask Claude, see it live"], ["device", "Emulator", "Android build and run"], ["design", "Design", "Mock-ups Claude makes"],
-  ["CODE"], ["git", "Git", "Commit, branch, merge"], ["diagrams", "Diagrams", "How it fits together"],
-  ["DATA AND CLOUD"], ["db", "Database", "Tables and SQL"],
-  ["SETUP"], ["links", "Project links", "GitHub, Supabase, Cloudflare"], ["agents", "Agents and skills", "Reusable helpers"],
-];
-function renderSidebar(r, proj) {
+function renderProjectRail(r, proj) {
   const s = $("#sidebar");
-  s.replaceChildren(h("div", { class: "brand" }, "> workbench_"));
-  if (!proj) {
-    s.append(h("button", { class: "nav" + (r.view === "home" ? " on" : ""), onclick: () => go(null, "home") }, "All projects"));
-  } else {
-    s.append(
-      h("div", { class: "card", style: "padding:10px" },
-        h("div", { class: "lbl", style: "margin:0" }, "Current project"),
-        h("b", {}, proj.name),
-        h("div", { class: "hint mono" }, [proj.stack, proj.branch].filter(Boolean).join(" · ")),
-        h("button", { style: "margin-top:8px;min-height:32px;width:100%", onclick: () => go(null, "home") }, "⇄ all projects")),
-    );
-    for (const row of NAV) {
-      if (row.length === 1) { s.append(h("div", { class: "lbl" }, row[0])); continue; }
-      s.append(h("a", { class: "nav" + (r.view === row[0] ? " on" : ""), href: `#/p/${encodeURIComponent(proj.name)}/${row[0]}` }, row[1], h("small", {}, row[2])));
-    }
-  }
-  s.append(h("div", { style: "flex:1" }), h("div", { class: "lbl" }, "Account · all projects"),
-    h("a", { class: "nav" + (r.view === "settings" ? " on" : ""), href: "#/settings" }, "Settings", h("small", {}, "System check, defaults")));
+  s.classList.toggle("mini", store.get("railMini", "") === "1");
+  s.replaceChildren(
+    h("div", { class: "rhead" }, h("div", { class: "brand lab" }, "> workbench_"),
+      h("button", { class: "iconbtn", title: "Collapse or expand this list", onclick: () => { const m = !s.classList.contains("mini"); s.classList.toggle("mini", m); store.set("railMini", m ? "1" : ""); } }, "☰")),
+    h("a", { class: "nav" + (!proj && r.view === "home" ? " on" : ""), href: "#/", title: "All projects" }, h("span", { class: "dot all" }, "◎"), h("span", { class: "lab" }, "All projects")),
+    h("button", { class: "nav", title: "New project or open a folder", onclick: guard(openNewOrOpen) }, h("span", { class: "dot plus" }, "+"), h("span", { class: "lab" }, "New / open folder")),
+    h("div", { class: "lbl lab" }, "Projects"),
+    ...state.projects.map((p) => h("a", { class: "nav proj" + (proj && p.name === proj.name ? " on" : ""), href: `#/p/${enc(p.name)}`, title: p.name + (p.branch ? " · " + p.branch : "") },
+      dotEl(p.name), h("span", { class: "lab" }, h("span", { class: "pname" }, p.name), h("small", {}, p.stack)))),
+    h("div", { style: "flex:1" }),
+    h("a", { class: "nav" + (r.view === "settings" ? " on" : ""), href: "#/settings", title: "Settings" }, h("span", { class: "dot all" }, "⚙"), h("span", { class: "lab" }, "Settings")),
+    h("div", { class: "foot lab" }, h("span", { class: "ok" }, "●"), " local · this computer only"));
+}
+async function openNewOrOpen() {
+  if (!state.templates.length) state.templates = await api("/templates");
+  const dlg = h("dialog", {}, h("h2", {}, "Add a project"),
+    h("div", { class: "row", style: "margin:14px 0" }, h("button", { class: "go", onclick: () => { dlg.close(); openNewDialog(); } }, "+ new project from a template"), h("button", { onclick: () => { dlg.close(); openExistingDialog(); } }, "open a folder I already have")),
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => dlg.close() }, "Cancel")));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
+function renderAppRail(proj) {
+  const s = $("#apprail");
+  s.style.display = proj ? "" : "none";
+  if (!proj) return s.replaceChildren();
+  s.replaceChildren(h("div", { class: "lbl", style: "margin:2px 0 6px;text-align:center" }, "Apps"),
+    ...ui.apps.map((a) => h("button", { class: "appchip" + (a.id === ui.app ? " on" : ""), title: `${a.name} · ${a.kind}${a.id ? " · " + a.id : ""}`, onclick: () => selectApp(a.id) },
+      h("span", { class: "dot", style: `background:hsl(${hueOf(a.name)} 55% 38%)` }, (a.name || "?")[0].toUpperCase()), h("small", {}, a.root ? "root" : a.name))));
+}
+function selectApp(id) {
+  if (id === ui.app && $(".cols")) return;
+  stopPolling(); clearInterval(ui.gitTimer);
+  ui.app = id; ui.drawer = null; store.set("app:" + ui.project, id);
+  renderAppRail(ui.proj); buildShell($("#main"), ui.proj);
 }
 
-const topbar = (proj, section, extra) =>
-  h("div", { class: "top" }, h("div", { class: "crumb" }, proj ? h("span", {}, proj.name, " / ", h("b", {}, section)) : h("b", {}, section)),
-    h("div", { style: "flex:1" }), extra);
+function buildShell(main, proj) {
+  main.replaceChildren();
+  const chatcol = h("section", { class: "panel chatcol" }), workcol = h("section", { class: "panel workcol" });
+  ui.drawerEl = h("aside", { class: "panel drawer", hidden: true });
+  main.append(h("div", { class: "cols" }, chatcol, workcol, ui.drawerEl));
+  buildChatCol(chatcol, proj);
+  buildWorkCol(workcol, proj);
+}
+
+// ----- drawer (git review / agents) -----
+function openDrawer(kind) { ui.drawer = kind; renderDrawer(); }
+function closeDrawer() { ui.drawer = null; renderDrawer(); gitBarRefresh(); }
+async function renderDrawer() {
+  const d = ui.drawerEl; if (!d) return;
+  d.hidden = !ui.drawer;
+  if (!ui.drawer) { d.replaceChildren(); return; }
+  const kind = ui.drawer, proj = ui.proj;
+  const body = h("div", { class: "dbody" });
+  d.replaceChildren(h("div", { class: "dhead" }, h("b", {}, kind === "git" ? "Review & commit" : "Agents and skills"), h("button", { style: "margin-left:auto", onclick: closeDrawer }, "✕ close")), body);
+  try { await (kind === "git" ? viewGit : viewAgents)(body, proj); } catch (e) { body.append(h("p", { class: "err pad" }, e.message)); }
+}
+// Called by the git and agents screens after they change something.
+async function refreshPanels() { await Promise.all([renderDrawer(), gitBarRefresh(), loadAgents()]); }
+
+// ----- right column: tabs -----
+const tabLink = (label, tab, cls = "btn") => h("a", { class: cls, href: "#", onclick: (e) => { e.preventDefault(); openTab(tab); } }, label);
+const TAB_VIEWS = { preview: (b, p) => b.append(previewPane(p)), code: (b, p) => viewCode(b, p), diagrams: (b, p) => viewDiagrams(b, p), design: (b, p) => viewDesign(b, p), db: (b, p) => viewDb(b, p), device: (b, p) => viewDevice(b, p), links: (b, p) => viewLinks(b, p) };
+function buildWorkCol(col, proj) {
+  ui.tabsEl = h("div", { class: "tabs wtabs" });
+  ui.workBody = h("div", { class: "wbody" });
+  col.append(ui.tabsEl, ui.workBody);
+  drawTabs(); showTab();
+}
+const drawTabs = () => ui.tabsEl.replaceChildren(...visibleTabs().map(([k, t]) => h("button", { class: "tab" + (k === ui.tab ? " on" : ""), onclick: () => openTab(k) }, t)));
+function openTab(t) { ui.tab = t; store.set("tab:" + ui.project, t); drawTabs(); return showTab(); }
+async function showTab() {
+  stopPolling();
+  const body = ui.workBody, tab = ui.tab;
+  body.replaceChildren();
+  try { await TAB_VIEWS[tab](body, ui.proj); } catch (e) { body.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+}
+
+// ----- middle column: git bar + chats -----
+async function gitBarRefresh() {
+  const bar = ui.gitBar; if (!bar || !ui.proj || !bar.isConnected) return;
+  let st;
+  try { st = await api(`/projects/${enc(ui.project)}/git/status`); } catch { return; }
+  const base = `/projects/${enc(ui.project)}/git`;
+  const act = (name, label) => async (e) => {
+    const b = e.currentTarget; b.disabled = true; const old = b.textContent; b.textContent = label + "…";
+    try { const r = await api(`${base}/${name}`, { method: "POST", body: {} }); toast((r.ok ? "" : "Problem: ") + (r.output || label + " done").slice(0, 600)); } catch (er) { toast(er.message); }
+    await gitBarRefresh(); if (ui.drawer === "git") renderDrawer(); b.textContent = old;
+  };
+  if (!st.repo) { bar.replaceChildren(h("div", { class: "hint" }, "Not a git repository yet. Ask Claude: “git init and make a first commit”.")); return; }
+  const files = new Set([...st.staged, ...st.unstaged].map((f) => f.file)), n = files.size;
+  bar.replaceChildren(
+    h("div", { class: "row gitrow" }, h("span", { class: "mono ok", title: "current branch" }, "⎇ " + st.branch),
+      h("span", { class: "hint mono" }, st.remote ? `↑${st.ahead} ↓${st.behind}` : "no remote"),
+      h("div", { class: "row", style: "margin-left:auto;gap:4px" },
+        h("button", { class: "sm", title: "git fetch --all --prune", onclick: act("fetch", "Fetch") }, "Fetch"),
+        h("button", { class: "sm" + (st.behind ? " go" : ""), onclick: act("pull", "Pull") }, st.behind ? `Pull ↓${st.behind}` : "Pull"),
+        h("button", { class: "sm" + (st.ahead ? " go" : ""), disabled: !st.ahead && !!st.remote, onclick: act("push", "Push") }, st.ahead ? `Push ↑${st.ahead}` : "Push"))),
+    h("button", { class: "changes" + (n ? " has" : ""), onclick: () => openDrawer("git") },
+      h("span", {}, n ? `● ${n} uncommitted change${n > 1 ? "s" : ""}` : "✓ nothing to commit"), h("span", { class: "hint" }, st.conflicts.length ? "merge conflict · resolve" : n ? `${st.staged.length} staged · review & commit →` : "open git"),
+      ));
+}
+
+async function loadAgents() {
+  const sel = ui.agentSel; if (!sel || !ui.proj) return;
+  const list = await api(`/projects/${enc(ui.project)}/agents`).catch(() => []);
+  const cur = sel.value;
+  sel.replaceChildren(h("option", { value: "" }, "Claude (default)"), ...list.map((a) => h("option", { value: a.name }, a.name)));
+  sel.value = list.some((a) => a.name === cur) ? cur : "";
+}
+
+function buildChatCol(col, proj) {
+  const app = ui.apps.find((a) => a.id === ui.app);
+  ui.gitBar = h("div", { class: "gitbar" }, h("div", { class: "hint" }, "Checking git…"));
+  const ckey = `chat:${proj.name}:${ui.app}`;
+  const cs = { id: store.get(ckey, "") || null, msgs: null, list: [] };
+  ui.chatId = cs.id;
+  const slot = h("div", { class: "msgslot" });
+  const sel = h("select", { class: "chatsel", title: "Chats in this app" });
+  const prompt = h("textarea", { rows: 2, placeholder: "Describe what you want. Claude will read your project and make the changes." });
+  const mode = h("select", { style: "width:auto" }, [["acceptEdits", "Build: edit automatically"], ["plan", "Plan: change nothing"], ["default", "Ask before each change"]].map(([v, t]) => h("option", { value: v }, t)));
+  mode.value = store.get("mode", "acceptEdits"); mode.onchange = () => store.set("mode", mode.value);
+  const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));
+  ui.agentSel = agent;
+  const send = h("button", { class: "go", style: "margin-left:auto;padding:8px 18px" }, "send");
+
+  const buildMsg = (m) => m.r === "me" ? h("div", { class: "me" }, m.t) : m.r === "tool" ? toolLine({ name: m.n || "Tool", input: { path: m.t } }) : h("div", { class: "ai-msg" }, m.t);
+  const emptyChat = () => { const el = h("div", { class: "msgs" }, overviewCard(proj, prompt)); return el; };
+  const show = (el) => { cs.msgs = el; slot.replaceChildren(el); el.scrollTop = el.scrollHeight; };
+  const loadList = async () => {
+    cs.list = await api(`/projects/${enc(proj.name)}/chats?app=${enc(ui.app)}`).catch(() => []);
+    sel.replaceChildren(h("option", { value: "" }, "＋ new chat (not saved until you send)"), ...cs.list.map((c) => h("option", { value: c.id }, c.title)));
+    sel.value = cs.list.some((c) => c.id === cs.id) ? cs.id : "";
+  };
+  const openChat = guard(async (id) => {
+    cs.id = id || null; ui.chatId = cs.id; store.set(ckey, cs.id || "");
+    if (!id) return show(emptyChat());
+    let el = state.chats.get(id);
+    if (!el) {
+      const d = await api(`/projects/${enc(proj.name)}/chats/${id}`);
+      el = h("div", { class: "msgs" }, d.messages.length ? d.messages.map(buildMsg) : h("div", { class: "hint" }, "No saved messages for this chat."));
+      state.chats.set(id, el);
+    }
+    show(el);
+  });
+  sel.onchange = () => openChat(sel.value);
+
+  const submit = guard(async () => {
+    const text = prompt.value.trim();
+    if (!text || send.disabled || !cs.msgs) return;
+    send.disabled = true; send.textContent = "working…";
+    try {
+      if (!cs.id) {
+        const c = await api(`/projects/${enc(proj.name)}/chats`, { method: "POST", body: { app: ui.app } });
+        cs.id = c.id; ui.chatId = c.id; store.set(ckey, c.id); state.chats.set(c.id, cs.msgs);
+      }
+      prompt.value = "";
+      const chat = cs.msgs;
+      chat.querySelector(".empty")?.remove();
+      chat.append(h("div", { class: "me" }, text));
+      const reply = h("div", { class: "ai-msg" });
+      chat.append(reply);
+      const scroll = () => { if (cs.msgs === chat) chat.scrollTop = chat.scrollHeight; };
+      scroll();
+      await streamChat(proj.name, text, {
+        mode: mode.value, agent: agent.value, chatId: cs.id,
+        onText: (t) => { reply.textContent += t; scroll(); },
+        onTool: (b) => { chat.insertBefore(toolLine(b), reply); scroll(); },
+        onDone: (ev) => { if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
+      });
+      scroll();
+    } finally { send.disabled = false; send.textContent = "send"; }
+    loadList(); gitBarRefresh(); if (ui.drawer === "git") renderDrawer();
+  });
+  send.onclick = submit;
+  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+
+  const rename = guard(async () => {
+    const c = cs.list.find((x) => x.id === cs.id); if (!c) return toast("Send a message first, then you can rename it.");
+    const t = window.prompt("Rename chat", c.title); if (!t || !t.trim()) return;
+    await api(`/projects/${enc(proj.name)}/chats/${c.id}`, { method: "PUT", body: { title: t.trim() } }); await loadList();
+  });
+  const del = guard(async () => {
+    const c = cs.list.find((x) => x.id === cs.id); if (!c) return;
+    if (!confirm(`Delete chat “${c.title}”?`)) return;
+    await api(`/projects/${enc(proj.name)}/chats/${c.id}`, { method: "DELETE" }); state.chats.delete(c.id);
+    await openChat(null); await loadList();
+  });
+  const history = guard(async () => {
+    const all = await api(`/projects/${enc(proj.name)}/chats`);
+    const dlg = h("dialog", {}, h("h2", {}, "Chat history"), h("p", { class: "hint" }, "All chats for this project, newest first."),
+      h("div", { class: "histlist" }, all.length ? all.map((c) => h("button", { class: "hist", onclick: () => {
+        dlg.close(); store.set(`chat:${proj.name}:${c.app}`, c.id);
+        if (c.app !== ui.app) selectApp(c.app); else { openChat(c.id); loadList(); }
+      } }, h("b", {}, c.title), h("span", { class: "hint mono" }, new Date(c.updated).toLocaleString() + (c.app ? " · " + c.app : "")))) : h("p", { class: "hint" }, "No chats yet.")),
+      h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { onclick: () => dlg.close() }, "Close")));
+    dlg.addEventListener("close", () => dlg.remove()); document.body.append(dlg); dlg.showModal();
+  });
+
+  col.append(
+    h("div", { class: "chead" }, h("div", { class: "ctitle" }, h("b", {}, proj.name), app && !app.root && h("span", { class: "chip" }, app.name), h("span", { class: "hint mono", style: "margin-left:auto" }, proj.stack)), ui.gitBar),
+    h("div", { class: "row chatbar" }, sel, h("button", { class: "sm", title: "Start a new chat", onclick: () => { openChat(null); sel.value = ""; } }, "+ new"),
+      h("button", { class: "sm", onclick: rename }, "rename"), h("button", { class: "sm danger", onclick: del }, "delete"), h("button", { class: "sm", onclick: history }, "history")),
+    slot,
+    h("div", { class: "composer" }, prompt, h("div", { class: "row" }, mode, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent"), send)));
+
+  // initial content
+  (async () => {
+    await loadList();
+    if (cs.id && !cs.list.some((c) => c.id === cs.id)) { cs.id = null; ui.chatId = null; store.set(ckey, ""); }
+    await openChat(cs.id);
+    loadAgents(); gitBarRefresh();
+    ui.gitTimer = setInterval(gitBarRefresh, 20000);
+  })();
+}
+
+// Small project panel shown as the empty state of a new chat (replaces the old Overview page).
+function overviewCard(proj, prompt) {
+  const box = h("div", { class: "empty" });
+  const out = h("div", { class: "ai-msg" }), status = h("div", { class: "hint mono" });
+  const ask = guard(async (text, mode, label) => {
+    status.textContent = label + "…"; out.textContent = "";
+    await streamChat(proj.name, text, { mode, session: false, onText: (t) => (out.textContent += t) });
+    status.textContent = ""; if (mode !== "plan") fill();
+  });
+  const fill = async () => {
+    let o;
+    try { o = await api(`/projects/${enc(proj.name)}/overview`); } catch (e) { box.replaceChildren(h("p", { class: "err" }, e.message)); return; }
+    const sg = ["Explain this project", "Fix the failing build", "Add a new screen", "Write tests"].map((t) => h("button", { class: "sg", onclick: () => { prompt.value = t; prompt.focus(); } }, t));
+    box.replaceChildren(
+      h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" },
+        h("div", { class: "row" }, h("b", {}, proj.name), (o.stack.tags.length ? o.stack.tags : ["Unknown stack"]).map((t) => h("span", { class: "chip" }, t))),
+        h("div", { class: "hint mono" }, `${o.files}${o.files >= 5000 ? "+" : ""} files · ${o.branches} branches · last commit ${o.lastCommit || "n/a"} · agents ${o.agents} · skills ${o.skills}`),
+        h("div", { class: "hint mono" }, `Preview: ${o.preview.kind === "android" ? "Android emulator" : o.preview.command || o.preview.kind}`),
+        h("div", { class: "row" }, h("button", { class: "ai sm", onclick: () => ask("Read-only analysis. Summarise this project: what it does, the architecture, key modules, how to run and test it, and any risks or technical debt. Be concise and concrete. Do not modify anything.", "plan", "Analysing") }, "✦ analyse this project"),
+          !o.claudeMd && h("button", { class: "go sm", onclick: () => ask("Analyse this project and create a concise CLAUDE.md at the project root containing: purpose, tech stack, folder structure, how to run/test/build, and coding conventions you can observe. Only create that one file.", "acceptEdits", "Creating CLAUDE.md") }, "create CLAUDE.md")),
+        h("details", {}, h("summary", { class: "hint" }, "Structure"), h("div", { class: "tree" }, proj.name + "/\n" + treeText(o.tree)))),
+      status, out, h("div", { class: "row" }, sg));
+  };
+  box.append(status, out);
+  fill();
+  return box;
+}
+
+// ---------- code browser (read-only) ----------
+async function viewCode(main, proj) {
+  const q = (p) => `app=${enc(ui.app)}&path=${enc(p)}`;
+  const tree = h("div", { class: "card ctree" });
+  const title = h("div", { class: "hint mono" }, "Select a file.");
+  const viewer = h("pre", { class: "codeview" }, "");
+  const askBtn = h("button", { class: "ai sm", style: "display:none" }, "✦ ask Claude about this file");
+  let current = "";
+  askBtn.onclick = () => draft(proj.name, `Explain what ${current} does and how it fits into the project. Do not modify files.`);
+  const open = guard(async (rel) => {
+    current = rel; title.textContent = rel; viewer.textContent = "Loading…"; askBtn.style.display = "";
+    const f = await api(`/projects/${enc(proj.name)}/files/read?${q(rel)}`);
+    viewer.textContent = f.tooLarge ? `File is too large to show (${f.size} bytes).` : f.binary ? "Binary file (no preview)." : f.content;
+  });
+  const load = async (rel, host) => {
+    const d = await api(`/projects/${enc(proj.name)}/files/list?${q(rel)}`);
+    host.replaceChildren(...d.entries.map((e) => {
+      const full = rel ? rel + "/" + e.name : e.name;
+      if (!e.dir) return h("div", { class: "file", title: full, onclick: () => open(full) }, h("span", { class: "caret" }, " "), h("span", { class: "fname" }, e.name));
+      const kids = h("div", { class: "kids", style: "display:none" });
+      const caret = h("span", { class: "caret" }, "▸");
+      let opened = false;
+      return h("div", {}, h("div", { class: "file", onclick: guard(async () => {
+        opened = !opened; caret.textContent = opened ? "▾" : "▸"; kids.style.display = opened ? "" : "none";
+        if (opened && !kids.dataset.l) { kids.dataset.l = 1; await load(full, kids); }
+      }) }, caret, h("span", { class: "fname" }, e.name + "/")), kids);
+    }));
+  };
+  await load("", tree);
+  main.append(h("div", { class: "pad codepad" }, h("div", { class: "hint" }, "Read-only. Hidden files, node_modules and anything that looks like a secret are never shown."),
+    h("div", { class: "codewrap" }, tree, h("div", { class: "codemain" }, h("div", { class: "row" }, title, h("span", { style: "margin-left:auto" }), askBtn), viewer))));
+}
+
+const draft = (project, text) => {
+  const ta = $(".composer textarea");
+  if (ui.drawer) { ui.drawer = null; renderDrawer(); }
+  if (ta) { ta.value = text; ta.focus(); } else store.set("draft:" + project, text);
+};
 
 // ---------- home ----------
 async function viewHome(main) {
@@ -159,44 +436,10 @@ function treeText(nodes, prefix = "") {
     return [line, ...(n.children?.length ? [treeText(n.children, prefix + (last ? "   " : "│  "))] : [])].join("\n");
   }).join("\n");
 }
-async function viewOverview(main, proj) {
-  const o = await api(`/projects/${proj.name}/overview`);
-  const out = h("div", { class: "ai-msg" }, "");
-  const status = h("div", { class: "hint mono" });
-  const askClaude = async (prompt, mode, label) => {
-    status.textContent = label + "…";
-    out.textContent = "";
-    await streamChat(proj.name, prompt, { mode, onText: (t) => (out.textContent += t), session: false });
-    status.textContent = "";
-    if (mode !== "plan") go(proj.name, "overview");
-  };
-  main.append(topbar(proj, "Overview"), h("div", { class: "pad" },
-    h("div", { class: "card row" },
-      h("div", { class: "grow" }, h("h1", {}, proj.name), h("p", { class: "hint mono" }, o.path)),
-      h("div", { class: "row" }, (o.stack.tags.length ? o.stack.tags : ["Unknown stack"]).map((t) => h("span", { class: "chip" }, t)))),
-    h("div", { class: "card row", style: "border-color:var(--green)" },
-      h("div", { class: "grow" }, h("b", {}, "Start here"), h("p", { class: "hint" }, "Open Chat + preview to tell Claude what to build and watch the app run beside it. Everything else in the left menu is optional.")),
-      h("a", { class: "btn go", href: `#/p/${encodeURIComponent(proj.name)}/chat` }, "open chat + preview →")),
-    h("div", { class: "split" },
-      h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Structure"), h("div", { class: "tree" }, proj.name + "/\n" + treeText(o.tree)),
-        h("p", { class: "hint mono" }, `${o.files}${o.files >= 5000 ? "+" : ""} files · ${o.branches} branches · last commit ${o.lastCommit || "n/a"}`)),
-      h("div", { style: "display:flex;flex-direction:column;gap:12px" },
-        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Get a summary from Claude (changes nothing)"),
-          h("button", { class: "ai", onclick: guard(() => askClaude("Read-only analysis. Summarise this project: what it does, the architecture, key modules, how to run and test it, and any risks or technical debt. Be concise and concrete. Do not modify anything.", "plan", "Analysing")) }, "✦ analyse this project"),
-          status, out),
-        h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px;" + (o.claudeMd ? "" : "border-color:var(--green)") },
-          h("div", { class: "lbl", style: "margin-top:0" }, "CLAUDE.md"),
-          h("p", { class: "hint" }, o.claudeMd ? "Found. Claude reads it at the start of every session." : "None found. Create one so every session starts knowing the architecture and run commands."),
-          !o.claudeMd && h("button", { class: "go", onclick: guard(() => askClaude("Analyse this project and create a concise CLAUDE.md at the project root containing: purpose, tech stack, folder structure, how to run/test/build, and coding conventions you can observe. Only create that one file.", "acceptEdits", "Creating CLAUDE.md")) }, "create CLAUDE.md")),
-        h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Detected"),
-          h("p", { class: "hint mono", style: "line-height:1.8" }, `Preview: ${o.preview.kind === "android" ? "Android emulator (not in this version)" : o.preview.command || o.preview.kind}`, h("br"), `Agents: ${o.agents} · Skills: ${o.skills}`))))));
-}
-
 // ---------- chat core ----------
-async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", onText, onTool, onDone, session = true } = {}) {
-  const key = "session:" + project;
+async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", onText, onTool, onDone, chatId = "", app } = {}) {
   const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ project, prompt, agent, permissionMode: mode, sessionId: session ? store.get(key, "") : "" }) });
+    body: JSON.stringify({ project, prompt, agent, permissionMode: mode, chatId: chatId || undefined, app: app ?? ui.app }) });
   if (!res.ok) { toast((await res.json().catch(() => ({}))).error || "Chat failed"); return; }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", sawText = false;
@@ -209,7 +452,6 @@ async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", o
       const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
       if (!chunk.startsWith("data: ")) continue;
       let ev; try { ev = JSON.parse(chunk.slice(6)); } catch { continue; }
-      if (ev.session_id && session) store.set(key, ev.session_id);
       if (ev.type === "assistant") {
         for (const b of ev.message?.content || []) {
           if (b.type === "text" && b.text) { sawText = true; onText?.(b.text + "\n"); }
@@ -228,52 +470,6 @@ const toolLine = (b) => {
   const target = i.file_path || i.path || i.command || i.pattern || i.description || i.url || "";
   return h("div", { class: "tool" }, h("b", { style: "color:" + (/Edit|Write/.test(b.name) ? "var(--blue)" : /Bash/.test(b.name) ? "#bc8cff" : "var(--amber)") }, b.name.toUpperCase()), h("span", {}, String(target).slice(0, 200)));
 };
-
-// ---------- chat + preview ----------
-async function viewChat(main, proj) {
-  const agents = await api(`/projects/${proj.name}/agents`);
-  let chat = state.chats.get(proj.name);
-  if (!chat) { chat = h("div", { class: "msgs" }); state.chats.set(proj.name, chat); }
-  const prompt = h("textarea", { rows: 2, placeholder: "Describe what you want. Claude will read your project and make the changes." });
-  const mode = h("select", { style: "width:auto" }, [["acceptEdits", "Edit files automatically"], ["plan", "Plan first, change nothing"], ["default", "Ask before each change"]].map(([v, t]) => h("option", { value: v }, t)));
-  mode.value = store.get("mode", "acceptEdits"); mode.onchange = () => store.set("mode", mode.value);
-  const agent = h("select", { style: "width:auto" }, h("option", { value: "" }, "Claude (default)"), agents.map((a) => h("option", { value: a.name }, a.name)));
-  const send = h("button", { class: "go", style: "margin-left:auto;padding:10px 22px" }, "send");
-  const review = h("span");
-
-  const submit = guard(async () => {
-    const text = prompt.value.trim();
-    if (!text || send.disabled) return;
-    prompt.value = ""; send.disabled = true; send.textContent = "working…";
-    chat.append(h("div", { class: "me" }, text));
-    const reply = h("div", { class: "ai-msg" });
-    chat.append(reply);
-    const scroll = () => (chat.scrollTop = chat.scrollHeight);
-    await streamChat(proj.name, text, {
-      mode: mode.value, agent: agent.value,
-      onText: (t) => { reply.textContent += t; scroll(); },
-      onTool: (b) => { chat.insertBefore(toolLine(b), reply); scroll(); },
-      onDone: (ev) => { if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
-    });
-    send.disabled = false; send.textContent = "send";
-    const st = await api(`/projects/${proj.name}/git/status`).catch(() => null);
-    const n = st?.repo ? st.staged.length + st.unstaged.length : 0;
-    review.replaceChildren(n ? h("a", { class: "btn go", href: `#/p/${encodeURIComponent(proj.name)}/git` }, `review ${n} change${n > 1 ? "s" : ""} →`) : "");
-    scroll();
-  });
-  send.onclick = submit;
-  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
-
-  const sug = ["Explain this project", "Fix the failing build", "Add a new screen", "Write tests"].map((t) => h("button", { class: "sg", onclick: () => { prompt.value = t; prompt.focus(); } }, t));
-  const newSession = h("button", { onclick: () => { store.set("session:" + proj.name, ""); chat.append(h("div", { class: "hint mono" }, "— new session —")); } }, "+ new session");
-
-  main.append(topbar(proj, "Chat + preview"), h("div", { class: "chatwrap" },
-    h("section", { class: "chatcol" }, h("div", { class: "row" }, newSession, h("span", { class: "hint mono", style: "margin-left:auto" }, "this project only")),
-      chat, review, h("div", { class: "row" }, sug),
-      h("div", { class: "composer" }, prompt, h("div", { class: "row" }, mode, agent, send))),
-    previewPane(proj)));
-  chat.scrollTop = chat.scrollHeight;
-}
 
 function previewPane(proj) {
   const frameWrap = h("div", { style: "display:flex;flex-direction:column;align-items:stretch" });
@@ -342,7 +538,7 @@ async function viewDesign(main, proj) {
     status.textContent = "Claude is designing…";
     const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "design";
     await streamChat(proj.name, `Design request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html (inline CSS and JS, no build step, no external scripts; Google Fonts links are fine). Make it responsive, polished and accessible, using realistic content. Create only that file and change nothing else.`,
-      { mode: "acceptEdits", session: false, onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
+      { mode: "acceptEdits", session: false, app: "", onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
     const ds = await api(`/projects/${proj.name}/designs`);
     status.textContent = ds.length ? "Done." : "Claude did not create a file. Try again.";
     if (ds.length) { show(ds[0].file); drawList(ds); }
@@ -373,7 +569,7 @@ async function viewDesign(main, proj) {
     tabs, body,
     h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Use a design in the app"),
       h("p", { class: "hint" }, "Happy with one? Ask Claude to turn it into a real screen."),
-      h("button", { class: "ai", onclick: () => { store.set("draft:" + proj.name, `Convert design/${current || "the latest design"} into a real screen in this project using its existing stack and conventions.`); go(proj.name, "chat"); } }, "✦ convert to a screen in chat"))));
+      h("button", { class: "ai", onclick: () => { draft(proj.name, `Convert design/${current || "the latest design"} into a real screen in this project using its existing stack and conventions.`); } }, "✦ convert to a screen in chat"))));
 }
 
 // ---------- git ----------
@@ -393,10 +589,10 @@ async function viewGit(main, proj) {
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => dlg.close() }, "Close"),
         h("button", { class: "go", onclick: guard(async () => { const r = await api(`/projects/${proj.name}/github/pr`, { method: "POST", body: { head: st.branch, base: branches.find((b) => b.name === "main") ? "main" : branches.find((b) => b.name === "master")?.name || "main", title: title.value, body: bodyT.value, draft: true } }); dlg.close(); toast("Draft PR #" + r.number + " created"); window.open(r.url, "_blank", "noopener"); }) }, "create draft on GitHub"))));
     dlg.addEventListener("close", () => dlg.remove()); document.body.append(dlg); dlg.showModal();
-    await streamChat(proj.name, "Look at the commits and diff on this branch compared with main (git log main..HEAD, git diff main...HEAD). Reply with the first line as a short pull request title, then a blank line, then a markdown description with Summary, Test plan and Risks. No code fences. Do not modify files.", { mode: "plan", session: false, onText: (t) => (out += t) });
+    await streamChat(proj.name, "Look at the commits and diff on this branch compared with main (git log main..HEAD, git diff main...HEAD). Reply with the first line as a short pull request title, then a blank line, then a markdown description with Summary, Test plan and Risks. No code fences. Do not modify files.", { mode: "plan", session: false, app: "", onText: (t) => (out += t) });
     const [t1, ...rest] = out.trim().split("\n"); title.value = t1.replace(/^#+\s*/, ""); bodyT.value = rest.join("\n").trim(); status.textContent = "Review and edit, then create.";
   });
-  const act = (name, body = {}) => guard(async () => { const r = await api(`${base}/${name}`, { method: "POST", body }); if (r.output) toast((r.ok ? "" : "Problem: ") + r.output.slice(0, 600)); await render(); });
+  const act = (name, body = {}) => guard(async () => { const r = await api(`${base}/${name}`, { method: "POST", body }); if (r.output) toast((r.ok ? "" : "Problem: ") + r.output.slice(0, 600)); await refreshPanels(); });
   const diffBox = h("div", { class: "diff" }, h("div", { class: "h" }, "Select a file to see what changed."));
   let sel = null;
   const showDiff = guard(async (f, staged) => {
@@ -444,7 +640,7 @@ async function viewGit(main, proj) {
   const msgStatus = h("span", { class: "hint mono" });
   const writeMsg = guard(async () => {
     msgStatus.textContent = "Claude is reading the staged changes…"; let out = "";
-    await streamChat(proj.name, "Look at the STAGED git changes (git diff --cached) and reply with ONLY a single conventional-commit style message, no quotes, no explanation. Do not modify any files.", { mode: "plan", session: false, onText: (t) => (out += t) });
+    await streamChat(proj.name, "Look at the STAGED git changes (git diff --cached) and reply with ONLY a single conventional-commit style message, no quotes, no explanation. Do not modify any files.", { mode: "plan", session: false, app: "", onText: (t) => (out += t) });
     msg.value = out.trim().replace(/^["'`]+|["'`]+$/g, ""); msgStatus.textContent = "";
   });
   const newBranch = h("input", { placeholder: "new-branch-name", style: "flex:1 1 140px" });
@@ -461,7 +657,7 @@ async function viewGit(main, proj) {
       h("div", { class: "row", style: "margin-left:auto" }, h("button", { onclick: act("fetch") }, "check for updates"), st.behind ? h("button", { class: next === "pull" ? "go" : "", onclick: act("pull") }, "pull " + st.behind) : null)),
     h("div", { class: "card", style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, h("span", {}, nextText), nextBtn),
     st.conflicts.length ? h("div", { class: "card", style: "border-color:var(--amber)" }, h("b", { class: "warn" }, "MERGE CONFLICT"), h("p", { class: "hint" }, "These files need a decision: " + st.conflicts.join(", ")),
-      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => { store.set("draft:" + proj.name, `Resolve the merge conflicts in: ${st.conflicts.join(", ")}. Keep both sides' intent, explain your choice, and stage the files. Do not commit.`); go(proj.name, "chat"); } }, "✦ resolve with Claude"), h("button", { onclick: act("merge-abort") }, "abort merge"))) : null,
+      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => { draft(proj.name, `Resolve the merge conflicts in: ${st.conflicts.join(", ")}. Keep both sides' intent, explain your choice, and stage the files. Do not commit.`); } }, "✦ resolve with Claude"), h("button", { onclick: act("merge-abort") }, "abort merge"))) : null,
     h("div", { class: "split" },
       h("div", { style: "display:flex;flex-direction:column;gap:8px" },
         ...section("s", "Staged: ready to commit", st.staged, true, "Nothing staged yet"),
@@ -510,7 +706,7 @@ async function viewLinks(main, proj) {
       input("cloudflareProject", "CLOUDFLARE WORKER OR PAGES SITE", "my-worker", l.cloudflareProject, "dl-cf"), connectHint("cloudflare", "Cloudflare"),
       input("previewCommand", "PREVIEW COMMAND (optional override)", "npm run dev", l.previewCommand),
       h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { const body = {}; for (const id of ids) body[id] = $("#" + id).value.trim(); await api(`/projects/${proj.name}/links`, { method: "PUT", body }); toast("Saved"); }) }, "save"),
-        h("a", { class: "btn", href: `#/p/${encodeURIComponent(proj.name)}/db` }, "open database")))));
+        tabLink("open database", "db", "btn")))));
 }
 
 // ---------- agents and skills ----------
@@ -532,12 +728,12 @@ async function viewAgents(main, proj) {
     return h("section", { style: "display:flex;flex-direction:column;gap:10px" }, h("h2", {}, `${kind === "agent" ? "Agents" : "Skills"} (${items.length})`),
       items.length ? items.map((a) => h("div", { class: "card", style: "cursor:pointer", onclick: () => fill(a) }, h("b", { class: "mono" }, a.name), h("div", { class: "hint" }, a.description),
         h("div", { class: "row" }, a.model && h("span", { class: "chip" }, a.model), a.tools && h("span", { class: "chip" }, a.tools),
-          h("button", { class: "danger", style: "margin-left:auto;min-height:28px", onclick: (e) => { e.stopPropagation(); if (confirm(`Delete ${a.name}?`)) guard(async () => { await api(`/projects/${proj.name}/${apiName}/${a.name}`, { method: "DELETE" }); await render(); })(); } }, "delete"))))
+          h("button", { class: "danger", style: "margin-left:auto;min-height:28px", onclick: (e) => { e.stopPropagation(); if (confirm(`Delete ${a.name}?`)) guard(async () => { await api(`/projects/${proj.name}/${apiName}/${a.name}`, { method: "DELETE" }); await refreshPanels(); })(); } }, "delete"))))
         : h("p", { class: "hint" }, "None yet."),
       h("div", { class: "lbl", style: "margin:0" }, "Quick add"), h("div", { class: "row" }, presets[kind].map((p) => h("button", { onclick: () => fill({ name: p[0], description: p[1], tools: p[2], prompt: p[3] }) }, "+ " + p[0]))),
       h("div", { class: "card", style: "display:flex;flex-direction:column;gap:10px" }, h("label", {}, "NAME", name), h("label", {}, "WHEN SHOULD CLAUDE USE IT?", desc),
         kind === "agent" && h("div", { class: "row" }, h("label", { class: "grow" }, "TOOLS", tools), h("label", { class: "grow" }, "MODEL", model)), h("label", {}, "INSTRUCTIONS", body),
-        h("button", { class: "go", onclick: guard(async () => { await api(`/projects/${proj.name}/${apiName}`, { method: "POST", body: { name: name.value.trim(), description: desc.value, tools: tools.value, model: model.value, prompt: body.value } }); toast("Saved"); await render(); }) }, "save")));
+        h("button", { class: "go", onclick: guard(async () => { await api(`/projects/${proj.name}/${apiName}`, { method: "POST", body: { name: name.value.trim(), description: desc.value, tools: tools.value, model: model.value, prompt: body.value } }); toast("Saved"); await refreshPanels(); }) }, "save")));
   };
   main.append(topbar(proj, "Agents and skills"), h("div", { class: "pad" },
     h("p", { class: "hint" }, "An agent is a helper with its own instructions. A skill is a how-to Claude follows when it fits. Both are saved in this project's .claude folder, so they also work in the Claude CLI and VS Code."),
@@ -564,7 +760,6 @@ async function sse(url, opts, onEvent, signal) {
 const controllers = [];
 function ownController() { const c = new AbortController(); controllers.push(c); return c; }
 function abortStreams() { while (controllers.length) controllers.pop().abort(); }
-const draft = (project, text) => { store.set("draft:" + project, text); go(project, "chat"); };
 
 function dataTable(rows) {
   if (!rows || !rows.length) return h("div", { class: "hint", style: "padding:12px" }, "No rows.");
@@ -582,7 +777,7 @@ async function viewDb(main, proj) {
   const base = `/projects/${proj.name}/db`;
   let st;
   try { st = await api(base + "/status"); } catch (e) {
-    main.append(topbar(proj, "Database"), h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "No database linked"), h("p", { class: "hint" }, e.message), h("a", { class: "btn go", style: "align-self:flex-start", href: `#/p/${encodeURIComponent(proj.name)}/links` }, "go to Project links"))));
+    main.append(topbar(proj, "Database"), h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "No database linked"), h("p", { class: "hint" }, e.message), tabLink("go to Project links", "links", "btn go"))));
     return;
   }
   const tables = await api(base + "/tables");
@@ -592,7 +787,7 @@ async function viewDb(main, proj) {
   const drawBanner = () => banner.replaceChildren(h("span", { class: "hint mono" }, "linked database"), h("b", {}, st.ref),
     st.prod ? h("span", { class: "mono", style: "background:var(--redbg);color:#fff;padding:3px 8px;border-radius:4px;font-size:11px;font-weight:700;letter-spacing:.08em" }, "PRODUCTION") : h("span", { class: "chip" }, "staging"),
     h("span", { class: "chip " + (st.unlocked ? "warn" : "ok") }, st.unlocked ? "changes unlocked" : "view only"),
-    h("a", { style: "margin-left:auto", href: `#/p/${encodeURIComponent(proj.name)}/links` }, "change link"));
+    tabLink("change link", "links", "btn"));
   const list = h("div", { class: "card", style: "padding:6px;display:flex;flex-direction:column;gap:2px" });
   const drawList = () => list.replaceChildren(...tables.map((t) => h("div", { class: "file" + (t.name === table ? " sel" : ""), onclick: () => { table = t.name; page = 0; filter = ""; sort = ""; drawList(); drawBody(); } }, t.name, h("span", { class: "hint", style: "margin-left:auto" }, (t.rls ? "🔒 " : "") + (t.est ?? "")))));
   const tabs = h("div", { class: "tabs" });
@@ -656,7 +851,7 @@ async function viewDb(main, proj) {
     const makeSql = guard(async () => {
       if (!ask.value.trim()) return;
       status.textContent = "Claude is writing the query…"; let o = "";
-      await streamChat(proj.name, `Write ONE PostgreSQL SELECT query for: ${ask.value}\nTables in the public schema: ${tables.map((t) => t.name).join(", ")}. Check supabase/migrations or the code for exact column names. Reply with ONLY the SQL, no explanation, no code fences. Do not run it and do not modify files.`, { mode: "plan", session: false, onText: (t) => (o += t) });
+      await streamChat(proj.name, `Write ONE PostgreSQL SELECT query for: ${ask.value}\nTables in the public schema: ${tables.map((t) => t.name).join(", ")}. Check supabase/migrations or the code for exact column names. Reply with ONLY the SQL, no explanation, no code fences. Do not run it and do not modify files.`, { mode: "plan", session: false, app: "", onText: (t) => (o += t) });
       sql.value = o.trim().replace(/^```\w*\n?|```$/g, "").trim(); status.textContent = "Check the query, then press run.";
     });
     body.replaceChildren(h("div", { class: "row" }, ask, h("button", { class: "ai", onclick: makeSql }, "✦ write the SQL")), sql,
@@ -767,13 +962,13 @@ async function viewDevice(main, proj) {
       h("button", { class: "go", onclick: () => draft(proj.name, `My Android app crashed or logged errors. Find the cause in the code and propose a fix (explain first).\n\nLogcat errors:\n${errs.slice(-25).join("\n")}`) }, "✦ fix with Claude"))] : []));
   };
   let shotTimer = null, logCtl = null;
-  const shot = () => { if (!serial) return; screen.onload = () => { screen.style.display = "block"; empty.style.display = "none"; }; screen.src = `/api${base}/screenshot?serial=${encodeURIComponent(serial)}&t=${Date.now()}`; };
+  const shot = () => { if (!serial) return; screen.onload = () => { screen.style.display = "block"; empty.style.display = "none"; }; screen.src = `/api${base}/screenshot?serial=${encodeURIComponent(serial)}&app=${enc(ui.app)}&t=${Date.now()}`; };
   const restart = () => {
     clearInterval(shotTimer); logCtl?.abort(); logLines.length = 0;
     if (!serial) return;
     shot(); shotTimer = setInterval(shot, 1500); intervals.push(shotTimer);
     logCtl = ownController();
-    sse(`/api${base}/logcat?serial=${encodeURIComponent(serial)}`, {}, (e) => { if (e.line != null) { logLines.push(e.line); if (logLines.length > 2000) logLines.shift(); } }, logCtl.signal).catch(() => {});
+    sse(`/api${base}/logcat?serial=${encodeURIComponent(serial)}&app=${enc(ui.app)}`, {}, (e) => { if (e.line != null) { logLines.push(e.line); if (logLines.length > 2000) logLines.shift(); } }, logCtl.signal).catch(() => {});
     const t = setInterval(drawLog, 1200); intervals.push(t);
   };
   screen.addEventListener("click", guard(async (ev) => {
@@ -786,7 +981,7 @@ async function viewDevice(main, proj) {
   const press = (action) => guard(async () => { await api(`${base}/input`, { method: "POST", body: { serial, action } }); setTimeout(shot, 400); });
   const buildBtn = h("button", { class: "go", style: "text-align:left", onclick: guard(async () => {
     buildLog.textContent = "";
-    await sse(`/api${base}/build`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, (e) => { if (e.error) buildLog.textContent += e.error + "\n"; if (e.line != null) { buildLog.textContent += e.line + "\n"; buildLog.scrollTop = buildLog.scrollHeight; } if (e.done) buildLog.textContent += e.code === 0 ? "\n✓ build and install finished\n" : `\n✗ build failed (exit ${e.code})\n`; });
+    await sse(`/api${base}/build?app=${enc(ui.app)}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, (e) => { if (e.error) buildLog.textContent += e.error + "\n"; if (e.line != null) { buildLog.textContent += e.line + "\n"; buildLog.scrollTop = buildLog.scrollHeight; } if (e.done) buildLog.textContent += e.code === 0 ? "\n✓ build and install finished\n" : `\n✗ build failed (exit ${e.code})\n`; });
     if (buildLog.textContent.includes("✓")) { await api(`${base}/input`, { method: "POST", body: { serial, action: "home" } }).catch(() => {}); await api(`${base}/launch`, { method: "POST", body: { serial } }).catch(() => {}); setTimeout(shot, 1500); }
     else if (buildLog.textContent.includes("✗")) crash.replaceChildren(h("div", { class: "card row", style: "border-color:var(--blue)" }, h("div", { class: "grow" }, "The build failed."), h("button", { class: "go", onclick: () => draft(proj.name, `The Gradle build failed. Fix the cause.\n\n${buildLog.textContent.split("\n").slice(-40).join("\n")}`) }, "✦ fix with Claude")));
   }) }, "▶ build, install and run");
@@ -835,10 +1030,5 @@ async function viewSettings(main) {
       h("p", { class: "hint mono" }, "Projects, config and the database audit log: ~/ClaudeWorkbench"))));
 }
 
-// pick up a draft prompt handed over from another screen
-new MutationObserver(() => {
-  const r = route(); const ta = $(".composer textarea");
-  if (r.view === "chat" && r.project && ta) { const d = store.get("draft:" + r.project, ""); if (d) { ta.value = d; store.set("draft:" + r.project, ""); } }
-}).observe(document.body, { childList: true, subtree: true });
 
 render();

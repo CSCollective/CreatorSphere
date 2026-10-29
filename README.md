@@ -9,6 +9,13 @@ A local, browser-based workbench that drives your Claude subscription through th
 
 No packages to install, no login screen. It listens on 127.0.0.1 only. Projects live in `~/ClaudeWorkbench/projects`; folders you open stay where they are.
 
+## Layout
+Four floating panels (collapse to icons below ~1100px):
+1. **Projects rail:** all projects with coloured initials, All projects, New / open folder, Settings. Collapsible.
+2. **Apps rail:** apps inside the selected project (subfolders, `apps/*`, `packages/*` with a package.json / build.gradle / app.json / wrangler.toml / index.html; otherwise one chip for the root). Picking one scopes preview, architecture, emulator and chat to that folder (always confined inside the project).
+3. **Chat + git:** branch, ahead/behind, Fetch / Pull / Push, and an "uncommitted changes, review & commit" bar that opens the Git view as a drawer. Multiple chats per app (new, rename, delete, history). Chat titles, session ids and transcripts are stored in `~/ClaudeWorkbench/chats.json` and `chats/`, never in the project. Mode and subagent pickers, plus "+ agent" (opens the agents/skills form, saved to `.claude/`).
+4. **Workspace tabs:** Preview (device frames), Code (read-only tree and viewer; no dotfiles, node_modules or secret-looking files), Architecture, Design, Database, Emulator (Android projects only), Links.
+
 ## What works
 - **Projects:** list, new from 7 templates, open any existing folder. Every screen after that is scoped to the chosen project.
 - **Overview:** stack, structure, Claude analysis, create CLAUDE.md
