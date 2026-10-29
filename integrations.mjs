@@ -75,6 +75,13 @@ export async function ghInfo(repo, branch) {
   const run = runs.workflow_runs?.[0];
   return { prs: prs.map((p) => ({ number: p.number, title: p.title, url: p.html_url, draft: p.draft })), build: run ? { status: run.status, conclusion: run.conclusion, url: run.html_url } : null };
 }
+// Create a repo on the connected account. Always private unless the caller passes private:false explicitly.
+export async function ghCreateRepo({ name, description, private: priv }) {
+  if (!/^[A-Za-z0-9._-]{1,100}$/.test(name || "")) throw err(400, "Repo name can use letters, numbers, dots, dashes and underscores");
+  const r = await call("github", "/user/repos", { method: "POST", body: { name, description: description || "", private: priv !== false, auto_init: false } });
+  return { full: r.full_name, url: r.html_url, ssh: r.ssh_url, https: r.clone_url, private: r.private };
+}
+
 export async function ghCreatePr(repo, { head, base, title, body, draft }) {
   if (!repoOk(repo)) throw err(400, "Link a GitHub repo first");
   if (!head || !title) throw err(400, "Branch and title are required");
