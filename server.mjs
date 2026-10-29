@@ -500,7 +500,7 @@ async function gitLog(project) {
 }
 
 // ---------- chat: stream the claude CLI as server-sent events ----------
-async function chat(req, res, { project, prompt, sessionId, agent, permissionMode, app, chatId: cid }) {
+async function chat(req, res, { project, prompt, sessionId, agent, permissionMode, app, chatId: cid, model, effort, web, maxTurns }) {
   let rec = null;
   if (cid) {
     if (!chatId(cid)) throw httpError(400, "Bad chat id");
@@ -510,10 +510,16 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   }
   const cwd = await scopedDir(project, app || "");
   if (!prompt || typeof prompt !== "string") throw httpError(400, "Empty prompt");
-  const modes = ["default", "acceptEdits", "plan"]; // bypassPermissions deliberately not offered
-  const mode = modes.includes(permissionMode) ? permissionMode : "acceptEdits";
+  // bypassPermissions deliberately not offered. "default" is the old name for "manual".
+  const modes = ["manual", "acceptEdits", "auto", "plan"];
+  const mode = permissionMode === "default" ? "manual" : modes.includes(permissionMode) ? permissionMode : "acceptEdits";
 
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", mode];
+  // Only validated values reach the command line (claude is spawned with a shell on Windows).
+  if (typeof model === "string" && /^(opus|sonnet|haiku|fable|claude-[a-z0-9.-]{3,40})$/.test(model)) args.push("--model", model);
+  if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
+  if (web === true) args.push("--allowedTools", "WebSearch,WebFetch");
+  if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
   const finalPrompt = agent && safeName(agent) ? `Use the ${agent} subagent for this task:\n\n${prompt}` : prompt;
 

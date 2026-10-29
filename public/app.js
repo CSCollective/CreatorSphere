@@ -43,7 +43,7 @@ const store = {
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
 };
 
-applyTheme(store.get("theme", ""));
+applyTheme(store.get("theme", "graphite"));
 
 // ---------- routing + shell ----------
 const enc = encodeURIComponent;
@@ -106,7 +106,7 @@ function renderProjectRail(r, proj) {
     h("div", { style: "flex:1" }),
     h("a", { class: "nav" + (r.view === "settings" ? " on" : ""), href: "#/settings", title: "Settings" }, h("span", { class: "dot all" }, "⚙"), h("span", { class: "lab" }, "Settings")),
     h("label", { class: "foot lab" }, "Look ", h("select", { onchange: (e) => { store.set("theme", e.target.value); applyTheme(e.target.value); } },
-      ...THEMES.map(([v, t]) => h("option", { value: v, selected: v === store.get("theme", "") }, t)))),
+      ...THEMES.map(([v, t]) => h("option", { value: v, selected: v === store.get("theme", "graphite") }, t)))),
     h("div", { class: "foot lab" }, h("span", { class: "ok" }, "●"), " local · this computer only"));
 }
 async function openNewOrOpen() {
@@ -216,8 +216,13 @@ function buildChatCol(col, proj) {
   const slot = h("div", { class: "msgslot" });
   const sel = h("select", { class: "chatsel", title: "Chats in this app" });
   const prompt = h("textarea", { rows: 2, placeholder: "Describe what you want. Claude will read your project and make the changes." });
-  const mode = h("select", { style: "width:auto" }, [["acceptEdits", "Build: edit automatically"], ["plan", "Plan: change nothing"], ["default", "Ask before each change"]].map(([v, t]) => h("option", { value: v }, t)));
-  mode.value = store.get("mode", "acceptEdits"); mode.onchange = () => store.set("mode", mode.value);
+  const pick = (key, def, title, opts) => { const el = h("select", { class: "opt", title }, opts.map(([v, t]) => h("option", { value: v }, t))); el.value = store.get(key, def); if (el.value !== store.get(key, def)) el.value = def; el.onchange = () => store.set(key, el.value); return el; };
+  const mode = pick("mode", "acceptEdits", "What Claude may do without asking", [["plan", "Plan · changes nothing"], ["manual", "Ask · approve each change"], ["acceptEdits", "Build · auto-approve edits"], ["auto", "Auto · Claude approves safe actions"]]);
+  const model = pick("model", "", "Which Claude model answers", [["", "Model: account default"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
+  const effort = pick("effort", "", "How hard Claude thinks. Higher is slower and uses more of your plan", [["", "Effort: default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]]);
+  const turns = pick("maxTurns", "", "Stop after this many steps", [["", "No step limit"], ["10", "10 steps"], ["25", "25 steps"], ["50", "50 steps"]]);
+  const webBox = h("input", { type: "checkbox" }); webBox.checked = store.get("web", "") === "1"; webBox.onchange = () => store.set("web", webBox.checked ? "1" : "");
+  const web = h("label", { class: "opt chk", title: "Let Claude search and read web pages without asking" }, webBox, "Allow web");
   const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));
   ui.agentSel = agent;
   const send = h("button", { class: "go", style: "margin-left:auto;padding:8px 18px" }, "send");
@@ -261,7 +266,7 @@ function buildChatCol(col, proj) {
       const scroll = () => { if (cs.msgs === chat) chat.scrollTop = chat.scrollHeight; };
       scroll();
       await streamChat(proj.name, text, {
-        mode: mode.value, agent: agent.value, chatId: cs.id,
+        mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, web: webBox.checked, maxTurns: turns.value ? Number(turns.value) : undefined,
         onText: (t) => { reply.textContent += t; scroll(); },
         onTool: (b) => { chat.insertBefore(toolLine(b), reply); scroll(); },
         onDone: (ev) => { if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
@@ -300,7 +305,7 @@ function buildChatCol(col, proj) {
     h("div", { class: "row chatbar" }, sel, h("button", { class: "sm", title: "Start a new chat", onclick: () => { openChat(null); sel.value = ""; } }, "+ new"),
       h("button", { class: "sm", onclick: rename }, "rename"), h("button", { class: "sm danger", onclick: del }, "delete"), h("button", { class: "sm", onclick: history }, "history")),
     slot,
-    h("div", { class: "composer" }, prompt, h("div", { class: "row" }, mode, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent"), send)));
+    h("div", { class: "composer" }, prompt, h("div", { class: "row opts" }, model, effort, mode), h("div", { class: "row opts" }, turns, web, agent), h("div", { class: "row" }, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent"), send)));
 
   // initial content
   (async () => {
@@ -443,9 +448,9 @@ function treeText(nodes, prefix = "") {
   }).join("\n");
 }
 // ---------- chat core ----------
-async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", onText, onTool, onDone, chatId = "", app } = {}) {
+async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", model = "", effort = "", web = false, maxTurns, onText, onTool, onDone, chatId = "", app } = {}) {
   const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ project, prompt, agent, permissionMode: mode, chatId: chatId || undefined, app: app ?? ui.app }) });
+    body: JSON.stringify({ project, prompt, agent, permissionMode: mode, model: model || undefined, effort: effort || undefined, web: web || undefined, maxTurns, chatId: chatId || undefined, app: app ?? ui.app }) });
   if (!res.ok) { toast((await res.json().catch(() => ({}))).error || "Chat failed"); return; }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", sawText = false;
