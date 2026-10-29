@@ -486,17 +486,18 @@ function previewPane(proj) {
   const frameWrap = h("div", { style: "display:flex;flex-direction:column;align-items:stretch" });
   const log = h("div", { class: "console" }, "Press “start preview” to run your project.");
   const urlLine = h("div", { class: "hint mono" });
-  let device = store.get("device", "phone"), url = null, running = false;
+  let device = store.get("device", "phone"), landscape = store.get("landscape", "") === "1", url = null, running = false;
   const startBtn = h("button", { class: "go" }, "start preview");
   const errBox = h("div", { class: "card", style: "display:none;border-color:var(--err,#f66)" });
   const openTab = h("a", { class: "btn", target: "_blank", rel: "noopener", style: "display:none" }, "open in tab");
   const stopBtn = h("button", {}, "stop");
   const reload = h("button", {}, "refresh");
   const devs = h("div", { class: "tabs" });
-  const drawDevs = () => devs.replaceChildren(...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)));
+  const drawDevs = () => devs.replaceChildren(...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
+    device !== "desktop" && h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate"));
   const drawFrame = () => {
     frameWrap.replaceChildren(url
-      ? h("iframe", { class: "frame " + device, src: url, title: "Live preview" })
+      ? h("iframe", { class: "frame " + device + (landscape && device !== "desktop" ? " land" : ""), src: url, title: "Live preview" })
       : h("div", { class: "card hint", style: "text-align:center;padding:40px 16px" }, running ? "Starting… the first run can take a minute while the project builds." : "Preview is stopped. Press “start preview”."));
   };
   const apply = (s) => {

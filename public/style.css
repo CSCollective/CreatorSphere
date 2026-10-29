@@ -209,3 +209,7 @@ button.sm{min-height:28px;padding:3px 9px;font-size:11px}
 .opt{width:auto;min-height:28px;padding:3px 8px;font-size:12px;background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:6px}
 .opt.chk{display:inline-flex;align-items:center;gap:6px;cursor:pointer}
 .opt.chk input{width:auto;min-height:0}
+
+/* rotate: landscape swaps the device's width and height */
+.frame.phone.land{width:min(100%,620px);height:310px}
+.frame.tablet.land{max-width:760px;height:min(520px,calc(100vh - 330px))}
