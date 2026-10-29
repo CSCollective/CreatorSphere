@@ -36,10 +36,14 @@ function toast(msg) {
 const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
 
 const state = { projects: [], templates: [], chats: new Map(), previewTimers: new Map() };
+const THEMES = [["", "Default"], ["quiet", "Quiet"], ["paper", "Paper"], ["graphite", "Graphite"]];
+const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
 const store = {
   get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
 };
+
+applyTheme(store.get("theme", ""));
 
 // ---------- routing + shell ----------
 const enc = encodeURIComponent;
@@ -101,6 +105,8 @@ function renderProjectRail(r, proj) {
       dotEl(p.name), h("span", { class: "lab" }, h("span", { class: "pname" }, p.name), h("small", {}, p.stack)))),
     h("div", { style: "flex:1" }),
     h("a", { class: "nav" + (r.view === "settings" ? " on" : ""), href: "#/settings", title: "Settings" }, h("span", { class: "dot all" }, "⚙"), h("span", { class: "lab" }, "Settings")),
+    h("label", { class: "foot lab" }, "Look ", h("select", { onchange: (e) => { store.set("theme", e.target.value); applyTheme(e.target.value); } },
+      ...THEMES.map(([v, t]) => h("option", { value: v, selected: v === store.get("theme", "") }, t)))),
     h("div", { class: "foot lab" }, h("span", { class: "ok" }, "●"), " local · this computer only"));
 }
 async function openNewOrOpen() {
