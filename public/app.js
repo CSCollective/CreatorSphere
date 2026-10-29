@@ -36,7 +36,7 @@ function toast(msg) {
 const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
 
 const state = { projects: [], templates: [], chats: new Map(), previewTimers: new Map() };
-const THEMES = [["", "Default"], ["quiet", "Quiet"], ["paper", "Paper"], ["graphite", "Graphite"]];
+const THEMES = [["", "Default"], ["quiet", "Quiet"], ["slate", "Slate"], ["graphite", "Graphite"], ["paper", "Paper"]];
 const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
 const store = {
   get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },

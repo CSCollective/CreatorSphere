@@ -166,55 +166,31 @@ button.sm{min-height:28px;padding:3px 9px;font-size:11px}
 .diagram-canvas{overflow-x:hidden}
 .diagram-canvas svg{display:block;width:100%;height:auto}
 
-/* ---------- Alternative looks (Settings or the sidebar footer → "Look") ----------
-   All three are quieter than the default: sans-serif everywhere except code, one accent colour,
-   no coloured project dots, no shouting uppercase labels, fewer borders and boxes. */
+/* ---------- Alternative looks (sidebar footer → "Look") ----------
+   Styling only: colours, type and border weight. Layout, spacing, sizes and corner radii are untouched.
+   Quieter than the default: sans-serif UI text (monospace only for code), one accent colour,
+   neutral project chips, no shouting uppercase labels. */
 :root[data-theme]{--font:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
 :root[data-theme] button,:root[data-theme] select,:root[data-theme] input,:root[data-theme] textarea,
 :root[data-theme] .lbl,:root[data-theme] .crumb,:root[data-theme] .brand,:root[data-theme] .foot{font-family:var(--font)}
 :root[data-theme] pre,:root[data-theme] code,:root[data-theme] .mono,:root[data-theme] .codeview{font-family:ui-monospace,Menlo,Consolas,monospace}
-:root[data-theme] .lbl{text-transform:none;letter-spacing:0;font-size:12px;font-weight:500}
-:root[data-theme] .dot{background:var(--panel)!important;color:var(--mute);border:1px solid var(--line);font-weight:600}
+:root[data-theme] .lbl{text-transform:none;letter-spacing:0;font-weight:500}
+:root[data-theme] .dot{background:var(--panel)!important;color:var(--mute);border:1px solid var(--line)}
 :root[data-theme] .nav.proj.on .dot,:root[data-theme] .appchip.on .dot{outline:0;color:var(--text);border-color:var(--mute)}
 :root[data-theme] .nav.on{color:var(--text)}
+:root[data-theme] .nav:hover{background:var(--hover)}
 :root[data-theme] button.ai{color:var(--text)}
-:root[data-theme] button{min-height:32px;padding:6px 12px;font-size:13px;border-radius:8px}
 :root[data-theme] button.go,:root[data-theme] .btn.go{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
-:root[data-theme] .appchip.on,:root[data-theme] .tab.on{border-color:var(--line)}
 :root[data-theme] .changes.has{border-color:var(--line)}
 :root[data-theme] .changes.has span:first-child{color:var(--text)}
 :root[data-theme] .foot .ok{color:var(--mute)}
 
-/* Quiet: soft charcoal, no outlines, panels separated by space alone */
-:root[data-theme=quiet]{--canvas:#1b1c1f;--bg:#1b1c1f;--side:#1b1c1f;--panel:#232427;--line:transparent;--text:#d8d9dc;--mute:#7d8087;--accent:#7a8cff;--onaccent:#fff;--go:#7a8cff;--blue:#9aa6ff;--green:#9aa0a6;--amber:#b9a36b;--red:#d98a85}
-:root[data-theme=quiet] #app{gap:0;padding:0}
-:root[data-theme=quiet] #sidebar,:root[data-theme=quiet] #apprail{border:0;border-radius:0;background:#17181a}
-:root[data-theme=quiet] #sidebar:hover,:root[data-theme=quiet] #apprail:hover{background:#17181a}
-:root[data-theme=quiet] .card,:root[data-theme=quiet] .proj-card{border:0;border-radius:10px}
-:root[data-theme=quiet] button{border-color:transparent;background:#2a2b2f}
-:root[data-theme=quiet] button:hover{background:#323339}
-:root[data-theme=quiet] .tab,:root[data-theme=quiet] .nav,:root[data-theme=quiet] .appchip{background:transparent}
-:root[data-theme=quiet] .tab.on,:root[data-theme=quiet] .nav.on,:root[data-theme=quiet] .appchip.on{background:#2a2b2f}
-:root[data-theme=quiet] .dot{border:0;background:#2a2b2f!important}
-
-/* Paper: light, warm, hairlines only */
-:root[data-theme=paper]{--canvas:#f6f4ef;--bg:#fbfaf7;--side:#f1eee8;--panel:#ffffff;--line:#e2ded4;--text:#2b2a27;--mute:#8a8579;--accent:#2b2a27;--onaccent:#fff;--go:#2b2a27;--blue:#3b5bdb;--green:#4d7c4a;--amber:#a86a00;--red:#b3392f;--redbg:#b3392f}
-:root[data-theme=paper] #app{gap:0;padding:0}
-:root[data-theme=paper] #sidebar,:root[data-theme=paper] #apprail{border:0;border-right:1px solid var(--line);border-radius:0}
-:root[data-theme=paper] .card,:root[data-theme=paper] .proj-card{border-radius:8px;box-shadow:none}
-:root[data-theme=paper] .nav:hover{background:#e9e5dc}
-:root[data-theme=paper] .nav.on,:root[data-theme=paper] .appchip.on{background:#fff}
-:root[data-theme=paper] .dot{background:#fff!important}
-:root[data-theme=paper] svg{filter:none}
+/* Quiet: soft charcoal, low contrast, periwinkle accent */
+:root[data-theme=quiet]{--canvas:#141517;--bg:#1b1c1f;--side:#17181a;--panel:#232427;--line:#2c2e32;--hover:#202124;--text:#d8d9dc;--mute:#8b8e95;--accent:#8b99ff;--onaccent:#10121f;--go:#8b99ff;--blue:#9aa6ff;--green:#9aa0a6;--amber:#b9a36b;--red:#d98a85;--redbg:#8e3b37}
+/* Slate: cool blue-grey dark, teal accent */
+:root[data-theme=slate]{--canvas:#10151b;--bg:#161d25;--side:#121820;--panel:#1c242e;--line:#2a3441;--hover:#19212b;--text:#d6dde6;--mute:#80909f;--accent:#5fb3a8;--onaccent:#08201d;--go:#5fb3a8;--blue:#7fb0d8;--green:#7fa8a0;--amber:#c0a76a;--red:#d98a85;--redbg:#8e3b37}
+/* Graphite: near-black neutral, white primary */
+:root[data-theme=graphite]{--canvas:#0a0b0c;--bg:#0f1012;--side:#0c0d0e;--panel:#16171a;--line:#24262b;--hover:#141518;--text:#dcdde0;--mute:#767a82;--accent:#e6e7ea;--onaccent:#0f1012;--go:#e6e7ea;--blue:#aeb4c0;--green:#aeb4c0;--amber:#aeb4c0;--red:#d98a85;--redbg:#8e3b37}
+/* Paper: light and warm */
+:root[data-theme=paper]{--canvas:#ebe8e0;--bg:#fbfaf7;--side:#f1eee8;--panel:#ffffff;--line:#ddd8cc;--hover:#e9e5dc;--text:#2b2a27;--mute:#7a7569;--accent:#2b2a27;--onaccent:#ffffff;--go:#2b2a27;--blue:#3b5bdb;--green:#4d7c4a;--amber:#a86a00;--red:#b3392f;--redbg:#b3392f}
 :root[data-theme=paper] .codeview{background:#fff}
-
-/* Graphite: near-black, one flat surface, thin dividers, no card boxes at all */
-:root[data-theme=graphite]{--canvas:#0f1012;--bg:#0f1012;--side:#0f1012;--panel:#16171a;--line:#24262b;--text:#dcdde0;--mute:#767a82;--accent:#e6e7ea;--onaccent:#0f1012;--go:#e6e7ea;--blue:#aeb4c0;--green:#aeb4c0;--amber:#aeb4c0;--red:#d98a85}
-:root[data-theme=graphite] #app{gap:0;padding:0}
-:root[data-theme=graphite] #sidebar,:root[data-theme=graphite] #apprail{border:0;border-right:1px solid var(--line);border-radius:0}
-:root[data-theme=graphite] .card,:root[data-theme=graphite] .proj-card{background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding-left:0;padding-right:0}
-:root[data-theme=graphite] button{background:transparent}
-:root[data-theme=graphite] .nav.on,:root[data-theme=graphite] .tab.on,:root[data-theme=graphite] .appchip.on{background:#1b1c20}
-:root[data-theme=graphite] .dot{background:transparent!important}
-
-@media (max-width:760px){:root[data-theme]{--x:0}}
