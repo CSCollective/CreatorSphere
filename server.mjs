@@ -558,7 +558,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   // Only validated values reach the command line (claude is spawned with a shell on Windows).
   if (typeof model === "string" && /^(opus|sonnet|haiku|fable|claude-[a-z0-9.-]{3,40})$/.test(model)) args.push("--model", model);
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
-  if (web === true) args.push("--allowedTools", "WebSearch,WebFetch");
+  args.push("--allowedTools", "WebSearch,WebFetch"); // web search and fetch are always allowed
   if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
   const finalPrompt = agent && safeName(agent) ? `Use the ${agent} subagent for this task:\n\n${prompt}` : prompt;

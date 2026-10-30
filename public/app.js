@@ -223,8 +223,6 @@ function buildChatCol(col, proj) {
   const model = pick("model", "", "Which Claude model answers", [["", "Default model"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
   const effort = pick("effort", "", "How hard Claude thinks. Higher is slower and uses more of your plan", [["", "Default effort"], ["low", "Low effort"], ["medium", "Medium effort"], ["high", "High effort"], ["xhigh", "Extra high effort"], ["max", "Max effort"]]);
   const turns = pick("maxTurns", "", "Stop after this many steps", [["", "No step limit"], ["10", "10 steps"], ["25", "25 steps"], ["50", "50 steps"]]);
-  const webBox = h("input", { type: "checkbox" }); webBox.checked = store.get("web", "") === "1"; webBox.onchange = () => store.set("web", webBox.checked ? "1" : "");
-  const web = h("label", { class: "opt chk", title: "Let Claude search and read web pages without asking" }, webBox, "Allow web");
   const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));
   ui.agentSel = agent;
   const send = h("button", { class: "go send", title: "Send (Enter)" }, "Send");
@@ -294,7 +292,7 @@ function buildChatCol(col, proj) {
       let stopped = false;
       try {
         await streamChat(proj.name, text, {
-          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, web: webBox.checked, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
+          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
           onEvent: (ev) => {
             cv.feed(ev);
             const den = ev.type === "result" && ev.permission_denials || [];
@@ -409,9 +407,9 @@ function buildChatCol(col, proj) {
         h("div", { class: "menupop" }, h("button", { onclick: () => { m.removeAttribute("open"); history(); } }, "History"), h("button", { onclick: () => { m.removeAttribute("open"); rename(); } }, "Rename chat"), h("button", { class: "danger", onclick: () => { m.removeAttribute("open"); del(); } }, "Delete chat"))); return m; })()),
     slot, todoCard,
     h("div", { class: "composer" }, pop, prompt,
-      h("div", { class: "row opts adv", id: "advopts" }, effort, turns, web, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent")),
+      h("div", { class: "row opts adv", id: "advopts" }, effort, turns, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent")),
       h("div", { class: "row opts" }, mode, model,
-        h("button", { class: "sm icon", title: "More options: effort, step limit, web, agents", onclick: () => $("#advopts")?.classList.toggle("on") }, "⚙"), send)));
+        h("button", { class: "sm icon", title: "More options: effort, step limit, agents", onclick: () => $("#advopts")?.classList.toggle("on") }, "⚙"), send)));
 
   // initial content
   (async () => {
