@@ -554,7 +554,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   const modes = ["manual", "acceptEdits", "auto", "plan"];
   const mode = permissionMode === "default" ? "manual" : modes.includes(permissionMode) ? permissionMode : "acceptEdits";
 
-  const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", mode];
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", mode];
   // Only validated values reach the command line (claude is spawned with a shell on Windows).
   if (typeof model === "string" && /^(opus|sonnet|haiku|fable|claude-[a-z0-9.-]{3,40})$/.test(model)) args.push("--model", model);
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
@@ -563,6 +563,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
   const finalPrompt = agent && safeName(agent) ? `Use the ${agent} subagent for this task:\n\n${prompt}` : prompt;
 
+  const slimInput = (i) => { const o = {}; for (const [k, v] of Object.entries(i)) o[k] = typeof v === "string" ? v.slice(0, 3000) : Array.isArray(v) ? v.slice(0, 40).map((x) => (x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([a, b]) => [a, typeof b === "string" ? b.slice(0, 1500) : b])) : x)) : typeof v === "number" || typeof v === "boolean" ? v : undefined; return o; };
   const msgs = [];
   let newSession = "";
   if (rec) {
@@ -574,8 +575,16 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
     if (ev.type === "assistant") {
       for (const b of ev.message?.content || []) {
         if (b.type === "text" && b.text) { const l = msgs[msgs.length - 1]; if (l && l.r === "ai") l.t += "\n" + b.text; else msgs.push({ r: "ai", t: b.text }); }
-        if (b.type === "tool_use") { const i = b.input || {}; msgs.push({ r: "tool", n: b.name, t: String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || "").slice(0, 200) }); }
+        if (b.type === "tool_use") { const i = b.input || {}; msgs.push({ r: "tool", n: b.name, id: b.id, t: String(i.file_path || i.path || i.command || i.pattern || i.description || i.url || "").slice(0, 200), i: slimInput(i) }); }
       }
+    } else if (ev.type === "user") {
+      for (const b of Array.isArray(ev.message?.content) ? ev.message.content : []) {
+        if (b.type !== "tool_result") continue;
+        const m = msgs.find((x) => x.r === "tool" && x.id === b.tool_use_id);
+        if (m) { m.o = (typeof b.content === "string" ? b.content : (Array.isArray(b.content) ? b.content.map((c) => c.text || "").join("\n") : "")).slice(0, 4000); if (b.is_error) m.e = 1; }
+      }
+    } else if (ev.type === "result") {
+      msgs.push({ r: "foot", t: JSON.stringify({ ms: ev.duration_ms, cost: ev.total_cost_usd, tok: ev.usage ? (ev.usage.input_tokens || 0) + (ev.usage.cache_read_input_tokens || 0) + (ev.usage.cache_creation_input_tokens || 0) + (ev.usage.output_tokens || 0) : undefined }) });
     }
   };
   res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });

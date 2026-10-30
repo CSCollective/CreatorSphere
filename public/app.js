@@ -1,4 +1,5 @@
 // Claude Workbench UI. Plain JS, no build step. All text is inserted with textContent (never innerHTML).
+import { chatView, renderMd, demoEvents, todoList } from "./chat.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 function h(tag, props = {}, ...kids) {
@@ -66,6 +67,7 @@ const isAndroid = () => !!ui.proj && (ui.proj.tags.includes("Android/Gradle") ||
 const visibleTabs = () => TABS.filter(([k]) => k !== "device" || isAndroid());
 
 async function render() {
+  if (location.hash.startsWith("#/chat-demo")) return chatDemo();
   const r = route();
   stopPolling(); clearInterval(ui.gitTimer);
   try { await refreshProjects(); } catch (e) { toast(e.message); }
@@ -216,8 +218,6 @@ function buildChatCol(col, proj) {
   const slot = h("div", { class: "msgslot" });
   const sel = h("select", { class: "chatsel", title: "Chats in this app" });
   const prompt = h("textarea", { rows: 2, placeholder: "Ask Claude to build, fix or explain…" });
-  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click(); } });
-  prompt.addEventListener("input", () => { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, 180) + "px"; });
   const pick = (key, def, title, opts) => { const el = h("select", { class: "opt", title }, opts.map(([v, t]) => h("option", { value: v }, t))); el.value = store.get(key, def); if (el.value !== store.get(key, def)) el.value = def; el.onchange = () => store.set(key, el.value); return el; };
   const mode = pick("mode", "acceptEdits", "Plan: changes nothing. Ask: edits are blocked. Build: auto-approves edits. Auto: Claude approves safe actions", [["plan", "Plan"], ["manual", "Ask (edits blocked)"], ["acceptEdits", "Build"], ["auto", "Auto"]]);
   const model = pick("model", "", "Which Claude model answers", [["", "Default model"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
@@ -228,10 +228,20 @@ function buildChatCol(col, proj) {
   const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));
   ui.agentSel = agent;
   const send = h("button", { class: "go send", title: "Send (Enter)" }, "Send");
+  const pop = h("div", { class: "pop", style: "display:none" });
 
-  const buildMsg = (m) => m.r === "me" ? h("div", { class: "me" }, m.t) : m.r === "tool" ? toolLine({ name: m.n || "Tool", input: { path: m.t } }) : h("div", { class: "ai-msg" }, m.t);
-  const emptyChat = () => { const el = h("div", { class: "msgs" }, overviewCard(proj, prompt)); return el; };
-  const show = (el) => { cs.msgs = el; slot.replaceChildren(el); el.scrollTop = el.scrollHeight; };
+  const todoCard = h("div", { class: "todocard", style: "display:none" });
+  let todoCollapsed = false;
+  const renderTodos = (items) => {
+    if (!items || !items.length) { todoCard.style.display = "none"; return; }
+    const done = items.filter((t) => t.status === "completed").length;
+    const head = h("button", { class: "todohead", type: "button" }, h("b", {}, "Todos"), h("span", { class: "hint mono" }, `${done}/${items.length}`), h("span", { class: "hint", style: "margin-left:auto" }, todoCollapsed ? "show" : "hide"));
+    head.onclick = () => { todoCollapsed = !todoCollapsed; renderTodos(items); };
+    todoCard.replaceChildren(head, ...(todoCollapsed ? [] : [todoList(items)])); todoCard.style.display = "";
+  };
+  const viewOf = (el) => el._cv || (el._cv = chatView(el, { onTodos: (t) => { if (cs.msgs === el) renderTodos(t); } }));
+  const emptyChat = () => { const el = h("div", { class: "msgs" }, overviewCard(proj, prompt)); viewOf(el); return el; };
+  const show = (el) => { cs.msgs = el; slot.replaceChildren(el); renderTodos(viewOf(el).todos); el.scrollTop = el.scrollHeight; };
   const loadList = async () => {
     cs.list = await api(`/projects/${enc(proj.name)}/chats?app=${enc(ui.app)}`).catch(() => []);
     sel.replaceChildren(h("option", { value: "" }, "＋ new chat (not saved until you send)"), ...cs.list.map((c) => h("option", { value: c.id }, c.title)));
@@ -243,44 +253,62 @@ function buildChatCol(col, proj) {
     let el = state.chats.get(id);
     if (!el) {
       const d = await api(`/projects/${enc(proj.name)}/chats/${id}`);
-      el = h("div", { class: "msgs" }, d.messages.length ? d.messages.map(buildMsg) : h("div", { class: "hint" }, "No saved messages for this chat."));
+      el = h("div", { class: "msgs" });
+      if (d.messages.length) viewOf(el).restore(d.messages); else el.prepend(h("div", { class: "hint" }, "No saved messages for this chat."));
       state.chats.set(id, el);
     }
     show(el);
   });
   sel.onchange = () => openChat(sel.value);
 
+  // ----- stop, history recall, mode cycling -----
+  let abort = null, lastPrompt = store.get("last:" + proj.name, "");
+  const setRunning = (on) => { send.textContent = on ? "Stop" : "Send"; send.classList.toggle("stop", on); send.title = on ? "Stop (Esc)" : "Send (Enter)"; };
+  const stop = () => abort?.abort();
+  const markMode = () => { mode.dataset.m = mode.value; };
+  mode.addEventListener("change", markMode); markMode();
+  const setMode = (v, label) => { mode.value = v; mode.dispatchEvent(new Event("change")); toast("Mode: " + label); };
+  const cycleMode = () => { const order = ["plan", "acceptEdits", "auto"], n = order[(order.indexOf(mode.value) + 1) % 3]; setMode(n, mode.selectedOptions[0] ? mode.options[[...mode.options].findIndex((o) => o.value === n)].text : n); };
+  const pickOpt = (selEl, arg, label) => {
+    const opts = [...selEl.options];
+    if (!arg) return toast(`${label}: ${selEl.selectedOptions[0].text}. Options: ${opts.map((o) => o.text).join(", ")}`);
+    const a = arg.toLowerCase(), o = opts.find((x) => x.value.toLowerCase() === a) || opts.find((x) => x.text.toLowerCase().includes(a) || x.value.toLowerCase().includes(a));
+    if (!o) return toast(`No ${label.toLowerCase()} matching “${arg}”`);
+    selEl.value = o.value; selEl.dispatchEvent(new Event("change")); toast(`${label}: ${o.text}`);
+  };
+
   const submit = guard(async () => {
     const text = prompt.value.trim();
-    if (!text || send.disabled || !cs.msgs) return;
-    send.disabled = true; send.textContent = "working…";
+    if (!text || abort || !cs.msgs) return;
+    if (text.startsWith("/") && runSlash(text)) { prompt.value = ""; prompt.style.height = "auto"; hidePop(); return; }
+    abort = new AbortController(); setRunning(true); hidePop();
     try {
       if (!cs.id) {
         const c = await api(`/projects/${enc(proj.name)}/chats`, { method: "POST", body: { app: ui.app } });
         cs.id = c.id; ui.chatId = c.id; store.set(ckey, c.id); state.chats.set(c.id, cs.msgs);
       }
-      prompt.value = "";
-      const chat = cs.msgs;
+      prompt.value = ""; prompt.style.height = "auto"; lastPrompt = text; store.set("last:" + proj.name, text);
+      const chat = cs.msgs, cv = viewOf(chat);
       chat.querySelector(".empty")?.remove();
-      chat.append(h("div", { class: "me" }, text));
-      let reply = null; // created lazily so text and tool lines stay in the order they happened
-      const scroll = () => { if (cs.msgs === chat) chat.scrollTop = chat.scrollHeight; };
-      scroll();
-      await streamChat(proj.name, text, {
-        mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, web: webBox.checked, maxTurns: turns.value ? Number(turns.value) : undefined,
-        onText: (t) => { if (!reply) { reply = h("div", { class: "ai-msg" }); chat.append(reply); } reply.textContent += t; scroll(); },
-        onTool: (b) => { chat.append(toolLine(b)); reply = null; scroll(); },
-        onDone: (ev) => {
-          const den = ev.permission_denials || [];
-          if (den.length) chat.append(h("div", { class: "hint mono" }, `Blocked by the permission mode: ${[...new Set(den.map((d) => d.tool_name))].join(", ")}. Switch to Build to let Claude make changes.`));
-          if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
-      });
-      scroll();
-    } finally { send.disabled = false; send.textContent = "send"; }
+      cv.user(text); cv.begin();
+      let stopped = false;
+      try {
+        await streamChat(proj.name, text, {
+          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, web: webBox.checked, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
+          onEvent: (ev) => {
+            cv.feed(ev);
+            const den = ev.type === "result" && ev.permission_denials || [];
+            if (den.length) cv.note(`Blocked by the permission mode: ${[...new Set(den.map((d) => d.tool_name))].join(", ")}. Switch to Build (Shift+Tab) to let Claude make changes.`);
+          },
+        });
+      } catch (e) { if (e.name === "AbortError") stopped = true; else throw e; }
+      cv.end(stopped);
+    } finally { abort = null; setRunning(false); }
     loadList(); gitBarRefresh(); if (ui.drawer === "git") renderDrawer();
   });
-  send.onclick = submit;
-  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+  send.onclick = () => (abort ? stop() : submit());
+  const onEsc = (e) => { if (!col.isConnected) return document.removeEventListener("keydown", onEsc); if (e.key === "Escape" && abort && !popItems.length) stop(); };
+  document.addEventListener("keydown", onEsc);
 
   const rename = guard(async () => {
     const c = cs.list.find((x) => x.id === cs.id); if (!c) return toast("Send a message first, then you can rename it.");
@@ -304,13 +332,83 @@ function buildChatCol(col, proj) {
     dlg.addEventListener("close", () => dlg.remove()); document.body.append(dlg); dlg.showModal();
   });
 
+  const help = () => {
+    const rows = [["Enter", "send"], ["Shift+Enter", "new line"], ["Esc", "stop a running reply"], ["Shift+Tab", "cycle Plan → Build → Auto"], ["Up (empty box)", "recall your last prompt"], ["/", "commands"], ["@", "mention a project file"], ...SLASH.map((c) => ["/" + c[0], c[1]])];
+    const dlg = h("dialog", {}, h("h2", {}, "Chat shortcuts"), h("div", { class: "helplist" }, rows.map((r) => h("div", { class: "row" }, h("code", {}, r[0]), h("span", { class: "hint" }, r[1])))),
+      h("div", { class: "row", style: "justify-content:flex-end;margin-top:10px" }, h("button", { onclick: () => dlg.close() }, "Close")));
+    dlg.addEventListener("close", () => dlg.remove()); document.body.append(dlg); dlg.showModal();
+  };
+  const SLASH = [
+    ["clear", "Start a new chat", () => { openChat(null); sel.value = ""; }],
+    ["model", "Switch model, e.g. /model opus", (a) => pickOpt(model, a, "Model"), true],
+    ["effort", "Set effort, e.g. /effort high", (a) => pickOpt(effort, a, "Effort"), true],
+    ["plan", "Plan mode: Claude changes nothing", () => setMode("plan", "Plan")],
+    ["build", "Build mode: auto-approve edits", () => setMode("acceptEdits", "Build")],
+    ["auto", "Auto mode: Claude approves safe actions", () => setMode("auto", "Auto")],
+    ["agents", "Open agents and skills", () => openDrawer("agents")],
+    ["history", "Browse past chats", () => history()],
+    ["rename", "Rename this chat", () => rename()],
+    ["help", "Show shortcuts", help],
+  ];
+  function runSlash(text) {
+    const m = /^\/(\w+)\s*(.*)$/.exec(text), c = m && SLASH.find((x) => x[0] === m[1]);
+    if (!c) return false;
+    c[2](m[2].trim()); return true;
+  }
+  // ----- popup for "/" commands and "@" files -----
+  let popItems = [], popIdx = 0, popSeq = 0;
+  const dirCache = new Map();
+  const hidePop = () => { popItems = []; pop.style.display = "none"; };
+  const drawPop = () => {
+    if (!popItems.length) return hidePop();
+    pop.replaceChildren(...popItems.map((it, k) => { const b = h("button", { type: "button", class: "popitem" + (k === popIdx ? " on" : "") }, h("span", { class: "pl mono" }, it.label), h("span", { class: "hint" }, it.hint || "")); b.onmousedown = (e) => { e.preventDefault(); popIdx = k; popPick(); }; return b; }));
+    pop.style.display = ""; pop.querySelector(".on")?.scrollIntoView({ block: "nearest" });
+  };
+  const setPrompt = (v, caret = v.length) => { prompt.value = v; prompt.setSelectionRange(caret, caret); prompt.dispatchEvent(new Event("input")); };
+  const popPick = (viaTab) => {
+    const it = popItems[popIdx]; if (!it) return;
+    if (it.cmd) { const c = SLASH.find((x) => x[0] === it.cmd); if (viaTab || c[3]) setPrompt("/" + it.cmd + " "); else { setPrompt(""); hidePop(); c[2](""); } return; }
+    const v = prompt.value, caret = prompt.selectionStart, start = caret - it.q.length - 1;
+    const ins = "@" + it.path + (it.dir ? "/" : " ");
+    setPrompt(v.slice(0, start) + ins + v.slice(caret), start + ins.length);
+  };
+  const updatePop = async () => {
+    const v = prompt.value, caret = prompt.selectionStart ?? v.length, my = ++popSeq;
+    let m = /^\/(\w*)$/.exec(v);
+    if (m) { popItems = SLASH.filter((c) => c[0].startsWith(m[1].toLowerCase())).map((c) => ({ label: "/" + c[0], hint: c[1], cmd: c[0] })); popIdx = 0; return drawPop(); }
+    m = /(^|\s)@([^\s@]*)$/.exec(v.slice(0, caret));
+    if (!m) return hidePop();
+    const q = m[2], cut = q.lastIndexOf("/"), dir = cut >= 0 ? q.slice(0, cut) : "", f = (cut >= 0 ? q.slice(cut + 1) : q).toLowerCase();
+    let ent = dirCache.get(dir);
+    if (!ent || Date.now() - ent.t > 15000) {
+      try { const d = await api(`/projects/${enc(proj.name)}/files/list?app=${enc(ui.app)}&path=${enc(dir)}`); ent = { t: Date.now(), entries: d.entries }; dirCache.set(dir, ent); } catch { return hidePop(); }
+    }
+    if (my !== popSeq) return;
+    const es = ent.entries.filter((e) => e.name.toLowerCase().startsWith(f)).concat(f ? ent.entries.filter((e) => !e.name.toLowerCase().startsWith(f) && e.name.toLowerCase().includes(f)) : []).slice(0, 8);
+    popItems = es.map((e) => ({ label: (dir ? dir + "/" : "") + e.name + (e.dir ? "/" : ""), hint: e.dir ? "folder" : "", path: (dir ? dir + "/" : "") + e.name, dir: e.dir, q })); popIdx = 0; drawPop();
+  };
+  prompt.addEventListener("input", () => { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, 180) + "px"; updatePop(); });
+  prompt.addEventListener("blur", () => setTimeout(hidePop, 120));
+  prompt.addEventListener("keydown", (e) => {
+    if (e.isComposing) return;
+    if (popItems.length) {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); popIdx = (popIdx + (e.key === "ArrowDown" ? 1 : popItems.length - 1)) % popItems.length; return drawPop(); }
+      if ((e.key === "Enter" && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); return popPick(e.key === "Tab"); }
+      if (e.key === "Escape") { e.preventDefault(); return hidePop(); }
+    }
+    if (e.key === "Escape" && abort) { e.preventDefault(); return stop(); }
+    if (e.key === "Tab" && e.shiftKey) { e.preventDefault(); return cycleMode(); }
+    if (e.key === "ArrowUp" && !prompt.value && lastPrompt) { e.preventDefault(); setPrompt(lastPrompt); return; }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+  });
+
   col.append(
     h("div", { class: "chead" }, h("div", { class: "ctitle" }, h("b", {}, proj.name), app && !app.root && h("span", { class: "chip" }, app.name), h("span", { class: "hint mono", style: "margin-left:auto" }, proj.stack)), ui.gitBar),
     h("div", { class: "row chatbar" }, sel, h("button", { class: "sm icon", title: "Start a new chat", onclick: () => { openChat(null); sel.value = ""; } }, "+"),
       (() => { const m = h("details", { class: "menu" }, h("summary", { class: "sm", title: "Chat actions" }, "⋯"),
         h("div", { class: "menupop" }, h("button", { onclick: () => { m.removeAttribute("open"); history(); } }, "History"), h("button", { onclick: () => { m.removeAttribute("open"); rename(); } }, "Rename chat"), h("button", { class: "danger", onclick: () => { m.removeAttribute("open"); del(); } }, "Delete chat"))); return m; })()),
-    slot,
-    h("div", { class: "composer" }, prompt,
+    slot, todoCard,
+    h("div", { class: "composer" }, pop, prompt,
       h("div", { class: "row opts adv", id: "advopts" }, effort, turns, web, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent")),
       h("div", { class: "row opts" }, mode, model,
         h("button", { class: "sm icon", title: "More options: effort, step limit, web, agents", onclick: () => $("#advopts")?.classList.toggle("on") }, "⚙"), send)));
@@ -457,9 +555,9 @@ function treeText(nodes, prefix = "") {
   }).join("\n");
 }
 // ---------- chat core ----------
-async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", model = "", effort = "", web = false, maxTurns, onText, onTool, onDone, chatId = "", app } = {}) {
+async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", model = "", effort = "", web = false, maxTurns, onText, onTool, onDone, onEvent, signal, chatId = "", app } = {}) {
   const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ project, prompt, agent, permissionMode: mode, model: model || undefined, effort: effort || undefined, web: web || undefined, maxTurns, chatId: chatId || undefined, app: app ?? ui.app }) });
+    signal, body: JSON.stringify({ project, prompt, agent, permissionMode: mode, model: model || undefined, effort: effort || undefined, web: web || undefined, maxTurns, chatId: chatId || undefined, app: app ?? ui.app }) });
   if (!res.ok) { toast((await res.json().catch(() => ({}))).error || "Chat failed"); return; }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", sawText = false;
@@ -472,6 +570,8 @@ async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", m
       const chunk = buf.slice(0, i); buf = buf.slice(i + 2);
       if (!chunk.startsWith("data: ")) continue;
       let ev; try { ev = JSON.parse(chunk.slice(6)); } catch { continue; }
+      onEvent?.(ev);
+      if (onEvent) continue;
       if (ev.type === "assistant") {
         for (const b of ev.message?.content || []) {
           if (b.type === "text" && b.text) { sawText = true; onText?.(b.text + "\n"); }
@@ -1119,3 +1219,15 @@ async function viewSettings(main) {
 
 
 render();
+
+// Dev hook: #/chat-demo feeds canned stream-json events through the real chat renderer (no tokens spent).
+async function chatDemo() {
+  const main = $("#main"), msgs = h("div", { class: "msgs" });
+  main.replaceChildren(h("div", { class: "chatcol", style: "max-width:560px;height:100vh;display:flex;flex-direction:column;margin:0 auto" }, h("div", { class: "msgslot" }, msgs)));
+  const cv = chatView(msgs, { onTodos: () => {} });
+  cv.user("Add a dark mode toggle"); cv.begin();
+  const evs = demoEvents();
+  for (const ev of evs) cv.feed(ev);
+  cv.end(true);
+  setTimeout(() => { for (const b of msgs.querySelectorAll(".tool2:not(.task) .thead")) b.click(); }, 50);
+}
