@@ -607,7 +607,7 @@ function previewPane(proj) {
     if (r.ok === null) return checkBox.replaceChildren(h("span", { class: "hint" }, r.message));
     if (r.ok) { checkBox.style.display = "none"; return; }
     checkBox.replaceChildren(h("b", {}, r.blank ? "The page loaded but drew nothing" : "The page reports errors"),
-      h("p", { class: "hint" }, r.native ? "Your app uses native-only code that cannot run in a web browser, so the web preview stays blank. Run it on a phone with Expo Go or in the Emulator instead." : "This is a problem inside your app, not in Workbench. Ask Claude to fix it with the errors below."),
+      h("p", { class: "hint" }, r.native ? "Your app uses native-only code that cannot run in a web browser, so the web preview stays blank. Run it as a development build on a phone or the Android emulator instead (Expo Go cannot load custom native modules)." : "This is a problem inside your app, not in Workbench. Ask Claude to fix it with the errors below."),
       ...r.errors.map((e) => h("pre", { class: "mono", style: "white-space:pre-wrap;margin:4px 0;font-size:11px" }, e)),
       r.errors.length && h("button", { class: "ai sm", onclick: () => { draft(proj.name, "The web preview of this app is blank. Browser console errors:\n" + r.errors.join("\n") + "\nIf it can run on web, fix it; if it is native-only, tell me what to change or how to preview it instead."); toast("Added to the chat box."); } }, "✦ ask Claude to fix"));
   });
