@@ -193,7 +193,7 @@ async function gitBarRefresh() {
       h("div", { class: "row", style: "margin-left:auto;gap:4px" },
         h("button", { class: "sm", title: "git fetch --all --prune", onclick: act("fetch", "Fetch") }, "Fetch"),
         h("button", { class: "sm" + (st.behind ? " go" : ""), onclick: act("pull", "Pull") }, st.behind ? `Pull ↓${st.behind}` : "Pull"),
-        h("button", { class: "sm" + (st.ahead ? " go" : ""), disabled: !st.ahead && !!st.remote, onclick: act("push", "Push") }, st.ahead ? `Push ↑${st.ahead}` : "Push"))),
+        h("button", { class: "sm" + (st.ahead ? " go" : ""), disabled: !st.ahead && !!st.remote, title: st.remote ? "" : "No remote yet: open Review & commit to create a private GitHub repo", onclick: st.remote ? act("push", "Push") : () => openDrawer("git") }, st.remote ? (st.ahead ? `Push ↑${st.ahead}` : "Push") : "Set up remote"))),
     h("button", { class: "changes" + (n ? " has" : ""), onclick: () => openDrawer("git") },
       h("span", {}, n ? `● ${n} uncommitted change${n > 1 ? "s" : ""}` : "✓ nothing to commit"), h("span", { class: "hint" }, st.conflicts.length ? "merge conflict · resolve" : n ? `${st.staged.length} staged · review & commit →` : "open git"),
       ));
@@ -215,17 +215,19 @@ function buildChatCol(col, proj) {
   ui.chatId = cs.id;
   const slot = h("div", { class: "msgslot" });
   const sel = h("select", { class: "chatsel", title: "Chats in this app" });
-  const prompt = h("textarea", { rows: 2, placeholder: "Describe what you want. Claude will read your project and make the changes." });
+  const prompt = h("textarea", { rows: 2, placeholder: "Ask Claude to build, fix or explain…" });
+  prompt.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); send.click(); } });
+  prompt.addEventListener("input", () => { prompt.style.height = "auto"; prompt.style.height = Math.min(prompt.scrollHeight, 180) + "px"; });
   const pick = (key, def, title, opts) => { const el = h("select", { class: "opt", title }, opts.map(([v, t]) => h("option", { value: v }, t))); el.value = store.get(key, def); if (el.value !== store.get(key, def)) el.value = def; el.onchange = () => store.set(key, el.value); return el; };
-  const mode = pick("mode", "acceptEdits", "What Claude may do without asking", [["plan", "Plan · changes nothing"], ["manual", "Ask · approve each change"], ["acceptEdits", "Build · auto-approve edits"], ["auto", "Auto · Claude approves safe actions"]]);
-  const model = pick("model", "", "Which Claude model answers", [["", "Model: account default"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
-  const effort = pick("effort", "", "How hard Claude thinks. Higher is slower and uses more of your plan", [["", "Effort: default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"], ["xhigh", "Extra high"], ["max", "Max"]]);
+  const mode = pick("mode", "acceptEdits", "Plan: changes nothing. Ask: edits are blocked. Build: auto-approves edits. Auto: Claude approves safe actions", [["plan", "Plan"], ["manual", "Ask (edits blocked)"], ["acceptEdits", "Build"], ["auto", "Auto"]]);
+  const model = pick("model", "", "Which Claude model answers", [["", "Default model"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
+  const effort = pick("effort", "", "How hard Claude thinks. Higher is slower and uses more of your plan", [["", "Default effort"], ["low", "Low effort"], ["medium", "Medium effort"], ["high", "High effort"], ["xhigh", "Extra high effort"], ["max", "Max effort"]]);
   const turns = pick("maxTurns", "", "Stop after this many steps", [["", "No step limit"], ["10", "10 steps"], ["25", "25 steps"], ["50", "50 steps"]]);
   const webBox = h("input", { type: "checkbox" }); webBox.checked = store.get("web", "") === "1"; webBox.onchange = () => store.set("web", webBox.checked ? "1" : "");
   const web = h("label", { class: "opt chk", title: "Let Claude search and read web pages without asking" }, webBox, "Allow web");
   const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));
   ui.agentSel = agent;
-  const send = h("button", { class: "go", style: "margin-left:auto;padding:8px 18px" }, "send");
+  const send = h("button", { class: "go send", title: "Send (Enter)" }, "Send");
 
   const buildMsg = (m) => m.r === "me" ? h("div", { class: "me" }, m.t) : m.r === "tool" ? toolLine({ name: m.n || "Tool", input: { path: m.t } }) : h("div", { class: "ai-msg" }, m.t);
   const emptyChat = () => { const el = h("div", { class: "msgs" }, overviewCard(proj, prompt)); return el; };
@@ -261,15 +263,17 @@ function buildChatCol(col, proj) {
       const chat = cs.msgs;
       chat.querySelector(".empty")?.remove();
       chat.append(h("div", { class: "me" }, text));
-      const reply = h("div", { class: "ai-msg" });
-      chat.append(reply);
+      let reply = null; // created lazily so text and tool lines stay in the order they happened
       const scroll = () => { if (cs.msgs === chat) chat.scrollTop = chat.scrollHeight; };
       scroll();
       await streamChat(proj.name, text, {
         mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, web: webBox.checked, maxTurns: turns.value ? Number(turns.value) : undefined,
-        onText: (t) => { reply.textContent += t; scroll(); },
-        onTool: (b) => { chat.insertBefore(toolLine(b), reply); scroll(); },
-        onDone: (ev) => { if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
+        onText: (t) => { if (!reply) { reply = h("div", { class: "ai-msg" }); chat.append(reply); } reply.textContent += t; scroll(); },
+        onTool: (b) => { chat.append(toolLine(b)); reply = null; scroll(); },
+        onDone: (ev) => {
+          const den = ev.permission_denials || [];
+          if (den.length) chat.append(h("div", { class: "hint mono" }, `Blocked by the permission mode: ${[...new Set(den.map((d) => d.tool_name))].join(", ")}. Switch to Build to let Claude make changes.`));
+          if (ev.total_cost_usd != null) chat.append(h("div", { class: "hint mono" }, `cost $${Number(ev.total_cost_usd).toFixed(3)}`)); },
       });
       scroll();
     } finally { send.disabled = false; send.textContent = "send"; }
@@ -302,18 +306,23 @@ function buildChatCol(col, proj) {
 
   col.append(
     h("div", { class: "chead" }, h("div", { class: "ctitle" }, h("b", {}, proj.name), app && !app.root && h("span", { class: "chip" }, app.name), h("span", { class: "hint mono", style: "margin-left:auto" }, proj.stack)), ui.gitBar),
-    h("div", { class: "row chatbar" }, sel, h("button", { class: "sm", title: "Start a new chat", onclick: () => { openChat(null); sel.value = ""; } }, "+ new"),
-      h("button", { class: "sm", onclick: rename }, "rename"), h("button", { class: "sm danger", onclick: del }, "delete"), h("button", { class: "sm", onclick: history }, "history")),
+    h("div", { class: "row chatbar" }, sel, h("button", { class: "sm icon", title: "Start a new chat", onclick: () => { openChat(null); sel.value = ""; } }, "+"),
+      (() => { const m = h("details", { class: "menu" }, h("summary", { class: "sm", title: "Chat actions" }, "⋯"),
+        h("div", { class: "menupop" }, h("button", { onclick: () => { m.removeAttribute("open"); history(); } }, "History"), h("button", { onclick: () => { m.removeAttribute("open"); rename(); } }, "Rename chat"), h("button", { class: "danger", onclick: () => { m.removeAttribute("open"); del(); } }, "Delete chat"))); return m; })()),
     slot,
-    h("div", { class: "composer" }, prompt, h("div", { class: "row opts" }, model, effort, mode), h("div", { class: "row opts" }, turns, web, agent), h("div", { class: "row" }, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent"), send)));
+    h("div", { class: "composer" }, prompt,
+      h("div", { class: "row opts adv", id: "advopts" }, effort, turns, web, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent")),
+      h("div", { class: "row opts" }, mode, model,
+        h("button", { class: "sm icon", title: "More options: effort, step limit, web, agents", onclick: () => $("#advopts")?.classList.toggle("on") }, "⚙"), send)));
 
   // initial content
   (async () => {
     await loadList();
     if (cs.id && !cs.list.some((c) => c.id === cs.id)) { cs.id = null; ui.chatId = null; store.set(ckey, ""); }
     await openChat(cs.id);
+    if (!col.isConnected) return; // the user already moved to another project or app
     loadAgents(); gitBarRefresh();
-    ui.gitTimer = setInterval(gitBarRefresh, 20000);
+    clearInterval(ui.gitTimer); ui.gitTimer = setInterval(gitBarRefresh, 20000);
   })();
 }
 
@@ -492,6 +501,18 @@ function previewPane(proj) {
   const openTab = h("a", { class: "btn", target: "_blank", rel: "noopener", style: "display:none" }, "open in tab");
   const stopBtn = h("button", {}, "stop");
   const reload = h("button", {}, "refresh");
+  const checkBox = h("div", { class: "card", style: "display:none" });
+  let checkedUrl = null;
+  const runCheck = guard(async () => {
+    checkBox.style.display = ""; checkBox.replaceChildren(h("span", { class: "hint" }, "Checking the page for errors…"));
+    const r = await api(`/projects/${proj.name}/preview/check`, { method: "POST", body: {} });
+    if (r.ok === null) return checkBox.replaceChildren(h("span", { class: "hint" }, r.message));
+    if (r.ok) { checkBox.style.display = "none"; return; }
+    checkBox.replaceChildren(h("b", {}, r.blank ? "The page loaded but drew nothing" : "The page reports errors"),
+      h("p", { class: "hint" }, r.native ? "Your app uses native-only code that cannot run in a web browser, so the web preview stays blank. Run it on a phone with Expo Go or in the Emulator instead." : "This is a problem inside your app, not in Workbench. Ask Claude to fix it with the errors below."),
+      ...r.errors.map((e) => h("pre", { class: "mono", style: "white-space:pre-wrap;margin:4px 0;font-size:11px" }, e)),
+      r.errors.length && h("button", { class: "ai sm", onclick: () => { draft(proj.name, "The web preview of this app is blank. Browser console errors:\n" + r.errors.join("\n") + "\nIf it can run on web, fix it; if it is native-only, tell me what to change or how to preview it instead."); toast("Added to the chat box."); } }, "✦ ask Claude to fix"));
+  });
   const devs = h("div", { class: "tabs" });
   const drawDevs = () => devs.replaceChildren(...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
     device !== "desktop" && h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate"));
@@ -517,6 +538,8 @@ function previewPane(proj) {
       if (s.fix) errBox.append(h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { apply(await api(`/projects/${proj.name}/preview/start`, { method: "POST", body: { fix: true } })); startPolling(poll); }) }, "install it for me"), h("span", { class: "hint mono" }, s.fix)));
     }
     if (changed || !frameWrap.firstChild) drawFrame();
+    if (url && s.plan.kind !== "static" && url !== checkedUrl && s.running) { checkedUrl = url; setTimeout(runCheck, 6000); }
+    if (!url) checkedUrl = null;
   };
   const poll = async () => { try { apply(await api(`/projects/${proj.name}/preview`)); } catch {} };
   startBtn.onclick = guard(async () => { apply(await api(`/projects/${proj.name}/preview/start`, { method: "POST", body: {} })); startPolling(poll); });
@@ -524,7 +547,7 @@ function previewPane(proj) {
   reload.onclick = () => { const f = $("iframe.frame"); if (f) f.src = f.src; };
   drawDevs(); drawFrame(); poll().then(() => { if (running) startPolling(poll); });
   return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
-    h("div", { class: "row" }, startBtn, stopBtn, reload, openTab), errBox, urlLine, frameWrap,
+    h("div", { class: "row" }, startBtn, stopBtn, reload, openTab, h("button", { title: "Open the page in a hidden browser and report errors", onclick: runCheck }, "check for errors")), errBox, checkBox, urlLine, frameWrap,
     h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
 }
 let pollId = null;
@@ -589,7 +612,7 @@ async function viewGit(main, proj) {
   const base = `/projects/${proj.name}/git`;
   const st = await api(base + "/status");
   if (!st.repo) {
-    main.append(topbar(proj, "Git"), h("div", { class: "pad" }, h("div", { class: "card" }, h("b", {}, "This folder isn't a git repository yet."), h("p", { class: "hint" }, "Ask Claude in chat to run “git init and make a first commit”, or run it yourself in a terminal."))));
+    main.append(topbar(proj, "Git"), h("div", { class: "pad" }, h("div", { class: "card" }, h("b", {}, "This folder isn't a git repository yet."), h("p", { class: "hint" }, "Start tracking changes here. You can add a first commit and a private GitHub backup afterwards."), h("button", { class: "go", onclick: guard(async () => { await api(base + "/init", { method: "POST", body: {} }); refreshPanels(); }) }, "Start git here"))));
     return;
   }
   const [branches, log] = await Promise.all([api(base + "/branches"), api(base + "/log")]);
@@ -659,10 +682,15 @@ async function viewGit(main, proj) {
   const mergeSel = h("select", {}, branches.filter((b) => !b.current).map((b) => h("option", {}, b.name)));
   const step = (n, t, on) => h("div", { class: "row mono", style: "gap:8px;font-size:12px;color:" + (on ? "var(--text)" : "var(--mute)") }, h("span", { style: `width:22px;height:22px;border-radius:11px;border:1px solid var(--line);display:inline-flex;align-items:center;justify-content:center;${on ? "background:var(--go);border-color:var(--go);color:#fff" : ""}` }, n), t);
 
+  const createRepo = guard(async () => {
+    const name = prompt("Name for the new PRIVATE GitHub repo:", proj.name); if (!name) return;
+    const r = await api(base + "/create-repo", { method: "POST", body: { name } });
+    toast(r.output.slice(0, 300)); refreshPanels();
+  });
   const nStaged = st.staged.length;
-  const next = st.conflicts.length ? "conflict" : nStaged ? "commit" : st.unstaged.length ? "stage" : st.behind ? "pull" : st.ahead && st.remote ? "push" : st.ahead ? "remote" : "clean";
-  const nextText = { conflict: "Step 1: fix the merge conflict below.", commit: `Step 2: ${nStaged} file${nStaged === 1 ? "" : "s"} staged. Write a message and commit.`, stage: `Step 1: ${st.unstaged.length} change${st.unstaged.length === 1 ? "" : "s"} not yet staged.`, pull: `${st.behind} new commit${st.behind === 1 ? "" : "s"} on the remote.`, push: `Step 3: ${st.ahead} commit${st.ahead === 1 ? "" : "s"} ready to send to the remote.`, remote: "Committed locally. Add a remote (GitHub) to back it up.", clean: "All clean and up to date." }[next];
-  const nextBtn = next === "stage" ? h("button", { class: "go", onclick: act("stage-all") }, `Stage all ${st.unstaged.length}`) : next === "commit" ? h("button", { class: "ai", onclick: writeMsg }, "✦ write message with Claude") : next === "pull" ? h("button", { class: "go", onclick: act("pull") }, "Pull") : next === "push" ? h("button", { class: "go", onclick: act("push") }, "Push") : null;
+  const next = st.conflicts.length ? "conflict" : nStaged ? "commit" : st.unstaged.length ? "stage" : st.behind ? "pull" : st.ahead && st.remote ? "push" : !st.remote && log.length ? "remote" : "clean";
+  const nextText = { conflict: "Step 1: fix the merge conflict below.", commit: `Step 2: ${nStaged} file${nStaged === 1 ? "" : "s"} staged. Write a message and commit.`, stage: `Step 1: ${st.unstaged.length} change${st.unstaged.length === 1 ? "" : "s"} not yet staged.`, pull: `${st.behind} new commit${st.behind === 1 ? "" : "s"} on the remote.`, push: `Step 3: ${st.ahead} commit${st.ahead === 1 ? "" : "s"} ready to send to the remote.`, remote: "Committed locally. Create a private GitHub repo to back it up.", clean: "All clean and up to date." }[next];
+  const nextBtn = next === "stage" ? h("button", { class: "go", onclick: act("stage-all") }, `Stage all ${st.unstaged.length}`) : next === "commit" ? h("button", { class: "ai", onclick: writeMsg }, "✦ write message with Claude") : next === "pull" ? h("button", { class: "go", onclick: act("pull") }, "Pull") : next === "push" ? h("button", { class: "go", onclick: act("push") }, "Push") : next === "remote" ? h("button", { class: "go", onclick: createRepo }, "Create private GitHub repo and push") : null;
   main.append(topbar(proj, "Git", h("span", { class: "mono ok" }, st.branch)), h("div", { class: "pad" },
     h("div", { class: "row", style: "gap:10px" }, h("b", { class: "mono" }, st.branch),
       h("span", { class: "hint mono" }, st.remote ? (st.ahead || st.behind ? `${st.ahead} to push · ${st.behind} to pull` : "up to date with remote") : "no remote set up yet (push will need one)"),
@@ -789,10 +817,30 @@ async function viewDb(main, proj) {
   const base = `/projects/${proj.name}/db`;
   let st;
   try { st = await api(base + "/status"); } catch (e) {
-    main.append(topbar(proj, "Database"), h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "No database linked"), h("p", { class: "hint" }, e.message), tabLink("go to Project links", "links", "btn go"))));
+    const notLinked = /Link a Supabase project/.test(e.message);
+    const card = h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, notLinked ? "No database linked" : "Could not open the database"), h("p", { class: notLinked ? "hint" : "err" }, notLinked ? "Pick the Supabase project this app uses. Only viewing is switched on; changes stay locked." : e.message));
+    main.append(topbar(proj, "Database"), h("div", { class: "pad" }, card));
+    if (notLinked) {
+      const sel = h("select", {}, h("option", { value: "" }, "Loading your Supabase projects…"));
+      const save = h("button", { class: "go", disabled: true }, "link this project");
+      card.append(h("div", { class: "row" }, sel, save));
+      try {
+        const list = await api("/accounts/supabase/projects");
+        sel.replaceChildren(h("option", { value: "" }, list.length ? "choose a project…" : "No projects found"), ...list.map((p) => h("option", { value: p.ref }, `${p.name} (${p.region || "?"})`)));
+        sel.onchange = () => (save.disabled = !sel.value);
+        save.onclick = guard(async () => {
+          const cur = await api(`/projects/${proj.name}/links`);
+          await api(`/projects/${proj.name}/links`, { method: "PUT", body: { ...cur, remote: undefined, supabaseRef: sel.value, supabaseEnv: cur.supabaseEnv || "production" } });
+          toast("Linked as production (change in Project links)"); main.replaceChildren(); viewDb(main, proj);
+        });
+      } catch { sel.replaceChildren(h("option", { value: "" }, "Supabase is not connected")); card.append(h("p", { class: "hint" }, "Connect Supabase in Settings first, then come back."), tabLink("go to Project links", "links", "btn")); }
+    } else card.append(tabLink("go to Project links", "links", "btn go"));
     return;
   }
-  const tables = await api(base + "/tables");
+  main.append(topbar(proj, "Database"), h("div", { class: "pad hint" }, "Loading tables…"));
+  let tables;
+  try { tables = await api(base + "/tables"); } catch (e) { main.replaceChildren(topbar(proj, "Database"), h("div", { class: "pad" }, h("div", { class: "card err" }, e.message))); return; }
+  main.replaceChildren();
   let table = tables[0]?.name, tab = "rows", maskOn = true, page = 0, filter = "", sort = "", dir = "asc", lastRows = [];
   const body = h("div", { style: "display:flex;flex-direction:column;gap:12px;min-width:0" });
   const banner = h("div", { class: "card row" });
@@ -801,7 +849,7 @@ async function viewDb(main, proj) {
     h("span", { class: "chip " + (st.unlocked ? "warn" : "ok") }, st.unlocked ? "changes unlocked" : "view only"),
     tabLink("change link", "links", "btn"));
   const list = h("div", { class: "card", style: "padding:6px;display:flex;flex-direction:column;gap:2px" });
-  const drawList = () => list.replaceChildren(...tables.map((t) => h("div", { class: "file" + (t.name === table ? " sel" : ""), onclick: () => { table = t.name; page = 0; filter = ""; sort = ""; drawList(); drawBody(); } }, t.name, h("span", { class: "hint", style: "margin-left:auto" }, (t.rls ? "🔒 " : "") + (t.est ?? "")))));
+  const drawList = () => list.replaceChildren(...tables.map((t) => h("div", { class: "file" + (t.name === table ? " sel" : ""), onclick: () => { table = t.name; page = 0; filter = ""; sort = ""; drawList(); drawBody(); } }, t.name, h("span", { class: "hint", style: "margin-left:auto" }, (t.rls ? "🔒 " : "") + (t.est > 0 ? "~" + t.est : "")))));
   const tabs = h("div", { class: "tabs" });
   const err = (e) => h("div", { class: "err" }, e.message);
 

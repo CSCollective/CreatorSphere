@@ -19,11 +19,23 @@ async function call(provider, path, { method = "GET", body, token } = {}) {
   if (body) headers["content-type"] = "application/json";
   let res;
   try { res = await fetch(API[provider] + path, { method, headers, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(25000) }); }
-  catch (e) { throw err(502, `Could not reach ${provider}: ${e.message}`); }
+  catch (e) { throw err(502, e?.name === "TimeoutError" ? `${provider} took too long to answer. Try again, or narrow the query.` : `Could not reach ${provider}: ${e.message}`); }
   const text = await res.text();
   let data; try { data = text ? JSON.parse(text) : {}; } catch { data = { raw: text }; }
   if (!res.ok) {
     const msg = data.message || data.errors?.[0]?.message || data.error || res.statusText;
+    if (provider === "supabase") {
+      if (res.status === 429) throw err(429, "Supabase is rate limiting requests. Wait a few seconds and try again.");
+      if (/Failed to run sql query/i.test(String(msg))) {
+        const lines = String(msg).replace(/^Failed to run sql query:\s*/i, "").split("\n").map((l) => l.trim()).filter(Boolean);
+        const main = (lines[0] || "").replace(/^ERROR:\s*(\w+:\s*)?/, "");
+        const hint = lines.find((l) => /^HINT:/i.test(l));
+        throw err(400, `Query problem: ${main}${hint ? ". " + hint.replace(/^HINT:\s*/i, "") : ""}`);
+      }
+      if (res.status === 401 || res.status === 403) throw err(401, "Supabase did not accept the saved token. Reconnect Supabase in Settings.");
+      if (res.status === 404) throw err(404, "Supabase could not find that project. Check the link in Project links.");
+      if (res.status >= 500) throw err(502, "Supabase had a problem on its side. Try again in a moment.");
+    }
     throw err(res.status === 401 || res.status === 403 ? 401 : 502, `${provider}: ${msg}`);
   }
   return data;

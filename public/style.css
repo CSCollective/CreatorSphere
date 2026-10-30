@@ -213,3 +213,24 @@ button.sm{min-height:28px;padding:3px 9px;font-size:11px}
 /* rotate: landscape swaps the device's width and height */
 .frame.phone.land{width:min(100%,620px);height:310px}
 .frame.tablet.land{max-width:760px;height:min(520px,calc(100vh - 330px))}
+
+/* chat rework: calmer header and composer */
+.chatbar{padding:8px 14px;gap:6px}
+button.icon,summary.sm{min-width:30px;padding:3px 8px}
+.menu{position:relative}
+.menu summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:28px;border:1px solid var(--line);border-radius:6px;font-size:14px;color:var(--text)}
+.menu summary::-webkit-details-marker{display:none}
+.menupop{position:absolute;right:0;top:34px;z-index:30;min-width:150px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:4px;display:flex;flex-direction:column;box-shadow:0 8px 24px rgba(0,0,0,.5)}
+.menupop button{border:0;justify-content:flex-start;min-height:32px;width:100%}
+.menupop button:hover{background:var(--hover,#1b1d22)}
+.composer{gap:6px;padding:10px 12px}
+.composer textarea{width:100%;min-height:44px;max-height:180px;resize:none;font-size:14px;line-height:1.5;padding:2px 0}
+.composer .opts{flex-wrap:nowrap;gap:6px}
+.composer .opts.adv{display:none;flex-wrap:wrap}
+.composer .opts.adv.on{display:flex}
+.composer .opt,.composer select{min-height:30px;font-size:12px;max-width:150px}
+.composer .opt.chk{white-space:nowrap}
+.composer .opt.chk input{width:auto;min-height:0;margin:0}
+button.send{margin-left:auto;padding:5px 16px;min-height:30px;font-weight:600}
+.me{background:var(--panel);border:0;border-radius:12px;padding:9px 13px}
+.ai-msg{padding:2px 2px;line-height:1.6;font-size:14px}

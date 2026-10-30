@@ -89,7 +89,7 @@ export const lock = (project) => unlocks.delete(project);
 
 // ---- viewer queries (all read-only) ----
 export async function tables(ref, schema = "public") {
-  return sbQuery(ref, `select n.nspname as schema, c.relname as name, greatest(c.reltuples,0)::bigint as est, c.relrowsecurity as rls
+  return sbQuery(ref, `select n.nspname as schema, c.relname as name, case when c.reltuples < 0 then null else c.reltuples::bigint end as est, c.relrowsecurity as rls
     from pg_class c join pg_namespace n on n.oid=c.relnamespace
     where c.relkind in ('r','p') and n.nspname = ${lit(schema)} order by 2`);
 }

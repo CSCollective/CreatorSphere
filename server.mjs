@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { templates } from "./templates.mjs";
 import * as integ from "./integrations.mjs";
+import { getSecret } from "./secrets.mjs";
 import * as db from "./db.mjs";
 import * as dg from "./diagrams.mjs";
 import * as droid from "./android.mjs";
@@ -62,14 +63,16 @@ function originAllowed(req) {
   if (host !== `localhost:${PORT}` && host !== `127.0.0.1:${PORT}`) return false;
   const origin = req.headers.origin;
   if (!origin) return true;
+  // Sandboxed project previews (/s, /d) have an opaque origin; let them fetch their own files, never the API.
+  if (origin === "null" && (req.method === "GET" || req.method === "HEAD") && /^\/[sd]\//.test(req.url)) return true;
   return origin === `http://localhost:${PORT}` || origin === `http://127.0.0.1:${PORT}`;
 }
 
 // Run a command with an argument list (no shell, so messages and file names are never interpreted).
-function run(cmd, args, cwd, { shell = false, input } = {}) {
+function run(cmd, args, cwd, { shell = false, input, env } = {}) {
   return new Promise((resolve) => {
     let p;
-    try { p = spawn(cmd, args, { cwd, shell, windowsHide: true }); } catch (e) { return resolve({ code: -1, out: String(e.message) }); }
+    try { p = spawn(cmd, args, { cwd, shell, windowsHide: true, ...(env ? { env: { ...process.env, ...env } } : {}) }); } catch (e) { return resolve({ code: -1, out: String(e.message) }); }
     let out = "";
     p.stdout.on("data", (d) => (out += d));
     p.stderr.on("data", (d) => (out += d));
@@ -80,6 +83,31 @@ function run(cmd, args, cwd, { shell = false, input } = {}) {
   });
 }
 const git = (dir, args) => run("git", args, dir);
+// Network git (push/pull/fetch): use the connected GitHub token for github.com remotes, passed by env only.
+async function gitNet(dir, args) {
+  const token = await getSecret("github").catch(() => "");
+  const env = { GIT_TERMINAL_PROMPT: "0" };
+  if (token) {
+    const cfg = [["credential.helper", ""], ["http.https://github.com/.extraheader", "AUTHORIZATION: basic " + Buffer.from("x-access-token:" + token).toString("base64")],
+      ["url.https://github.com/.insteadOf", "git@github.com:"], ["url.https://github.com/.insteadOf", "ssh://git@github.com/"]];
+    env.GIT_CONFIG_COUNT = String(cfg.length);
+    cfg.forEach(([k, v], i) => { env[`GIT_CONFIG_KEY_${i}`] = k; env[`GIT_CONFIG_VALUE_${i}`] = v; });
+  }
+  const r = await run("git", args, dir, { env });
+  if (token) r.out = r.out.split(token).join("***").split(env.GIT_CONFIG_VALUE_1 || "\0").join("***");
+  if (r.code !== 0) r.out = friendlyGitError(r.out, !!token);
+  return r;
+}
+function friendlyGitError(out, hasToken) {
+  if (/Authentication failed|could not read Username|Permission denied|403|401|Invalid username or password|publickey/i.test(out))
+    return hasToken ? "Your GitHub token can't push. Create a token with Contents: Read and write (fine-grained) or the repo scope (classic) in Settings." : "Git needs a login for this remote. Connect GitHub in Settings and try again.";
+  if (/'origin' does not appear|No such remote/i.test(out)) return "No remote is set up yet. Create a GitHub repo or add a remote first.";
+  if (/Repository not found|does not appear to be a git repository/i.test(out)) return "That remote repository wasn't found, or your GitHub account can't see it.";
+  if (/non-fast-forward|fetch first|\[rejected\]/i.test(out)) return "The remote has newer commits. Pull first, then push again.";
+  if (/no upstream|has no tracking|No remote repository specified|No configured push/i.test(out)) return "No remote is set up yet. Create a GitHub repo or add a remote first.";
+  if (/Could not resolve host|unable to access/i.test(out)) return "Couldn't reach the remote. Check your internet connection.";
+  return out;
+}
 
 // Native folder picker (the server runs on the user's own machine). Returns "" if cancelled.
 async function pickFolder() {
@@ -434,15 +462,17 @@ async function gitStatus(project) {
     const x = l[0], y = l[1];
     let file = l.slice(3);
     if (file.length > 1 && file.startsWith('"') && file.endsWith('"')) file = file.slice(1, -1);
+    if (x === "U" || y === "U" || (x === "A" && y === "A") || (x === "D" && y === "D")) continue; // listed under conflicts instead
     if (x === "?" && y === "?") { unstaged.push({ file, code: "A", untracked: true }); continue; }
     if (x !== " " && x !== "?") staged.push({ file, code: x });
     if (y !== " ") unstaged.push({ file, code: y });
   }
-  const ahead = +(head.match(/ahead (\d+)/)?.[1] || 0), behind = +(head.match(/behind (\d+)/)?.[1] || 0);
+  let ahead = +(head.match(/ahead (\d+)/)?.[1] || 0), behind = +(head.match(/behind (\d+)/)?.[1] || 0);
   const branch = head.replace(/^## /, "").split("...")[0].replace(/^No commits yet on /, "");
   const conflicts = (await git(dir, ["diff", "--name-only", "--diff-filter=U"])).out.split("\n").filter(Boolean);
   const rr = await git(dir, ["remote", "get-url", "origin"]);
   const remote = rr.code === 0 ? rr.out.trim() : "";
+  if (remote && !head.includes("...") && !head.startsWith("## No commits")) ahead = +(await git(dir, ["rev-list", "--count", "HEAD", "--not", "--remotes"])).out.trim() || 1; // branch never pushed
   return { repo: true, branch, ahead, behind, staged, unstaged, conflicts, remote };
 }
 const cleanFiles = (arr) => {
@@ -466,16 +496,26 @@ async function gitAction(project, action, body) {
   const dir = await projectDir(project);
   let r;
   switch (action) {
+    case "init":
+      if (exists(path.join(dir, ".git"))) throw httpError(400, "Already a git repository");
+      r = await git(dir, ["init", "-b", "main"]); break;
     case "stage": r = await git(dir, ["add", "--", ...cleanFiles(body.files)]); break;
     case "unstage": r = await git(dir, ["restore", "--staged", "--", ...cleanFiles(body.files)]); break;
     case "stage-all": r = await git(dir, ["add", "-A"]); break;
     case "commit":
       if (!oneLine(body.message)) throw httpError(400, "Write a commit message first");
       r = await git(dir, ["commit", "-m", String(body.message)]); break;
-    case "fetch": r = await git(dir, ["fetch", "--all", "--prune"]); break;
-    case "pull": r = await git(dir, ["pull", "--no-rebase"]); break;
-    case "push": {
-      r = await git(dir, ["push", "-u", "origin", "HEAD"]); break;
+    case "fetch": r = await gitNet(dir, ["fetch", "--all", "--prune"]); break;
+    case "pull": r = await gitNet(dir, ["pull", "--no-rebase", "--no-edit"]); break;
+    case "push": r = await gitNet(dir, ["push", "-u", "origin", "HEAD"]); break;
+    case "create-repo": {
+      if ((await git(dir, ["remote", "get-url", "origin"])).code === 0) throw httpError(400, "This project already has a remote");
+      if (!(await git(dir, ["rev-parse", "HEAD"])).out.trim() || (await git(dir, ["rev-parse", "HEAD"])).code !== 0) throw httpError(400, "Make a first commit before creating a repo");
+      const repo = await integ.ghCreateRepo({ name: String(body.name || project).replace(/[^A-Za-z0-9._-]/g, "-"), description: String(body.description || ""), private: body.private === false ? false : true });
+      const ad = await git(dir, ["remote", "add", "origin", repo.https]);
+      if (ad.code !== 0) throw httpError(500, ad.out.trim());
+      r = await gitNet(dir, ["push", "-u", "origin", "HEAD"]);
+      return { ok: r.code === 0, output: r.code === 0 ? `Created ${repo.private ? "private" : "public"} repo ${repo.full} and pushed.` : r.out.trim(), repo: repo.full, url: repo.url };
     }
     case "checkout":
       if (!safeBranch(body.branch)) throw httpError(400, "Bad branch name");
@@ -597,9 +637,11 @@ async function previewPlan(dir, stack) {
   if (t.includes("Android/Gradle")) return { kind: "android", command: null };
   return { kind: "none", command: null };
 }
+const alive = (c) => !!c && c.exitCode == null && c.signalCode == null; // a killed process has exitCode null but signalCode set
 function killTree(child) {
-  if (!child || child.exitCode !== null) return;
+  if (!alive(child)) return;
   try {
+    if (!child.pid) return; // placeholder entries (npm install in progress) have no process; pid 0 would signal our own group
     if (WIN) spawn("taskkill", ["/pid", String(child.pid), "/T", "/F"], { windowsHide: true });
     else process.kill(-child.pid, "SIGTERM");
   } catch {}
@@ -620,10 +662,10 @@ async function previewStatus(project, app = "") {
   const stack = await detectStack(dir);
   const plan = await previewPlan(dir, stack);
   const p = previews.get(pkey(project, app));
-  const running = !!p && p.child.exitCode === null;
+  const running = !!p && alive(p.child);
   let url = running ? p.url : null;
   if (plan.kind === "static") url = `/s/${encodeURIComponent(project)}/${app ? app.split("/").map(encodeURIComponent).join("/") + "/" : ""}`;
-  const failed = !!p && !running && p.child.exitCode !== null && !p.url;
+  const failed = !!p && !running && !!p.exitFailed && !p.url;
   const diag = failed ? diagnosePreview(p) : null;
   return { plan, running: running || plan.kind === "static", url, expo: p?.expo || null, log: p ? p.log.slice(-60) : [], error: diag?.error || null, fix: diag?.fix || null };
 }
@@ -635,7 +677,7 @@ async function previewStart(project, app = "", { fix } = {}) {
   if (plan.kind === "static") return previewStatus(project, app);
   if (!plan.command) throw httpError(400, plan.kind === "android" ? "Android projects run from the Emulator screen, not the web preview." : "Nothing to run for this project.");
   const old = previews.get(key);
-  if (old && old.child.exitCode === null) return previewStatus(project, app);
+  if (old && alive(old.child)) return previewStatus(project, app);
   if (fix) {
     const cmd = old && diagnosePreview(old).fix;
     if (!cmd) throw httpError(400, "No automatic fix available.");
@@ -643,14 +685,14 @@ async function previewStart(project, app = "", { fix } = {}) {
     previews.set(key, entry);
     const r = await run("npx", cmd.split(/\s+/).slice(1), dir, { shell: WIN });
     entry.log.push(...r.out.split("\n").slice(-15));
-    if (r.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project, app); }
+    if (r.code !== 0) { entry.child = { exitCode: 1 }; entry.exitFailed = true; entry.log.push("npm install failed"); return previewStatus(project, app); }
   }
   if (stack.hasPackage && !exists(path.join(dir, "node_modules"))) {
     const entry = { child: { exitCode: null, pid: 0, kill() {} }, url: null, log: ["Installing packages (npm install)..."] };
     previews.set(key, entry);
     const inst = await run("npm", ["install"], dir, { shell: WIN });
     entry.log.push(...inst.out.split("\n").slice(-15));
-    if (inst.code !== 0) { entry.child = { exitCode: 1 }; entry.log.push("npm install failed"); return previewStatus(project, app); }
+    if (inst.code !== 0) { entry.child = { exitCode: 1 }; entry.exitFailed = true; entry.log.push("npm install failed"); return previewStatus(project, app); }
   }
   const child = spawn(plan.command, { cwd: dir, shell: true, detached: !WIN, windowsHide: true, env: previewEnv() });
   const entry = { child, url: null, log: [`$ ${plan.command}`], command: plan.command };
@@ -668,12 +710,33 @@ async function previewStart(project, app = "", { fix } = {}) {
   };
   child.stdout.on("data", onData);
   child.stderr.on("data", onData);
-  child.on("close", (c) => entry.log.push(`(process ended, code ${c})`));
+  child.on("close", (c, sig) => { entry.exitFailed = !entry.stopped; entry.log.push(`(process ended, ${sig ? "signal " + sig : "code " + c})`); });
   return previewStatus(project, app);
+}
+// Load the running preview in headless Chrome and report console errors / a blank page.
+// The URL always comes from our own dev-server entry, never from request input.
+function findChrome() {
+  const c = WIN
+    ? [process.env.PROGRAMFILES, process.env["PROGRAMFILES(X86)"], process.env.LOCALAPPDATA].filter(Boolean).flatMap((b) => [path.join(b, "Google/Chrome/Application/chrome.exe"), path.join(b, "Microsoft/Edge/Application/msedge.exe")])
+    : process.platform === "darwin"
+      ? ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge", "/Applications/Chromium.app/Contents/MacOS/Chromium"]
+      : ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+  return c.find((p) => exists(p)) || null;
+}
+async function previewCheck(project, app = "") {
+  const p = previews.get(pkey(project, app));
+  if (!p || !alive(p.child) || !p.url) throw httpError(400, "Start the preview first.");
+  const chrome = findChrome();
+  if (!chrome) return { ok: null, message: "Install Google Chrome or Edge so Workbench can check the page for errors.", errors: [] };
+  const r = await run(chrome, ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${path.join(os.tmpdir(), "wb-chrome-check")}`, "--enable-logging=stderr", "--v=0", "--virtual-time-budget=20000", "--dump-dom", p.url]);
+  const errors = [...new Set(r.out.split("\n").filter((l) => /CONSOLE/.test(l) && /Uncaught|Unhandled|TypeError|ReferenceError|SyntaxError|not supported|Failed to|Cannot|is not a function|Invariant/i.test(l))
+    .map((l) => l.replace(/^.*CONSOLE:\d+\]\s*/, "").replace(/,\s*source:.*$/, "").replace(/^"|"$/g, "").slice(0, 300)))].slice(0, 6);
+  const root = /<div id="root"[^>]*>\s*<\/div>/.test(r.out) || /<body[^>]*>\s*<\/body>/.test(r.out);
+  return { ok: !root && !errors.length, blank: root, errors, native: errors.some((e) => /not supported on web|native/i.test(e)) };
 }
 function previewStop(project, app = "") {
   const p = previews.get(pkey(project, app));
-  if (p) killTree(p.child);
+  if (p) { p.stopped = true; killTree(p.child); }
   return { ok: true };
 }
 process.on("exit", () => { for (const p of previews.values()) killTree(p.child); });
@@ -795,6 +858,11 @@ async function serveFile(res, base, rel, extraHeaders = {}) {
   if (base !== PUBLIC && path.relative(base, file).split(path.sep).some((s) => s.startsWith(".") || s === "node_modules")) throw httpError(403, "Forbidden");
   let target = file;
   if (exists(target) && statSync(target).isDirectory()) target = path.join(target, "index.html");
+  if (base !== PUBLIC) { // symlinks must not lead out of the project, and secret-looking files are never served
+    if (SECRET_RE.test(path.basename(target))) throw httpError(403, "Forbidden");
+    const rb = await fs.realpath(base), rt = await fs.realpath(target);
+    if (rt !== rb && !rt.startsWith(rb + path.sep)) throw httpError(403, "Forbidden");
+  }
   const data = await fs.readFile(target);
   res.writeHead(200, { "content-type": MIME[path.extname(target).toLowerCase()] || "application/octet-stream", ...extraHeaders });
   res.end(data);
@@ -852,6 +920,7 @@ const server = http.createServer(async (req, res) => {
         const app = url.searchParams.get("app") || "";
         if (m === "GET") return json(res, 200, await previewStatus(p, app));
         if (m === "POST" && c === "start") return json(res, 200, await previewStart(p, app, await readBody(req)));
+        if (m === "POST" && c === "check") { await scopedDir(p, app); return json(res, 200, await previewCheck(p, app)); }
         if (m === "POST" && c === "stop") { await scopedDir(p, app); return json(res, 200, previewStop(p, app)); }
       }
       if (a === "projects" && p && b === "apps" && m === "GET") return json(res, 200, await detectApps(p));
@@ -884,13 +953,14 @@ const server = http.createServer(async (req, res) => {
     // Static preview of a project folder: /s/<project>/...
     if (parts[0] === "s" && parts[1]) {
       const dir = await projectDir(parts[1]);
-      return await serveFile(res, dir, parts.slice(2).join("/"), { "cache-control": "no-store" });
+      // Sandboxed (opaque origin) so a project's own page can never call the workbench API.
+      return await serveFile(res, dir, parts.slice(2).join("/"), { "cache-control": "no-store", "access-control-allow-origin": "*", "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads" });
     }
     // Designs Claude wrote: /d/<project>/<file>. Sandboxed so a design can never reach the workbench API.
     if (parts[0] === "d" && parts[1]) {
       const dir = path.join(await projectDir(parts[1]), "design");
       return await serveFile(res, dir, parts.slice(2).join("/"), {
-        "cache-control": "no-store",
+        "cache-control": "no-store", "access-control-allow-origin": "*",
         "content-security-policy": "sandbox allow-scripts; default-src 'self' 'unsafe-inline' data: https:",
       });
     }
