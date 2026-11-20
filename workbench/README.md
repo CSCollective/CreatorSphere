@@ -33,6 +33,10 @@ Four floating panels (collapse to icons below ~1100px):
 
 A linked project's `CONTRACT.md` is refreshed from `site/docs/custom-page-contract.md` every time the project opens, under a first-line comment saying so. Edits to it are overwritten; change the source or put notes in `CLAUDE.md`. A symlinked `CONTRACT.md` is replaced by a real file, never written through.
 
+## Models
+
+Every `claude` run gets an explicit `--model` from a job class (`models.mjs`; `spawnClaude` throws without one): build = sonnet (chat, SQL, analysis, PR drafts, conflict fixes), design = sonnet, fetch = haiku (artifact pull, list, import), mechanical = haiku (commit messages, diagram explanations), plan = opus (chat in plan permission mode). Settings > Models overrides each class; a model picked in a chat or an agent beats Settings, which beats the built-in table.
+
 ## Production database guardrails
 Reads use Supabase's read-only endpoint. Sensitive-looking columns (email, phone, token...) are hidden by default. Changes need an unlock (type the project name, 15 minutes), only INSERT/UPDATE/DELETE with a WHERE are allowed, each is previewed with EXPLAIN and confirmed, and DROP/TRUNCATE/ALTER/GRANT/CREATE are always blocked. Every statement is logged to `~/ClaudeWorkbench/audit.log`.
 

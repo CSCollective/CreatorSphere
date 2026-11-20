@@ -117,6 +117,8 @@ See goal 5. **Spike first:** confirm that `claude -p` can create a Design-type a
 
 The create and update runs need Artifact publish rights. Run them in a separate run, with a separate argument set from the read-only import. Only Artifact is allowed, and the prompt names the one URL being updated.
 
+Pull, list and import use the `fetch` class and design create/update the `design` class, via `claudePass({ model })` and `spawnClaude`; `DESIGN_ARGS` must not name a model.
+
 ### 4f. Restyle
 
 See goal 7. Make CSS-token changes in `workbench/public/` first, then fix any component that doesn't fit. Take before and after screenshots.
