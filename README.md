@@ -7,6 +7,8 @@ A local, browser-based workbench that drives your Claude subscription through th
 2. In this folder: `node server.mjs`
 3. Open http://localhost:4777
 
+Tests: `node --test tests/*.test.mjs` (Node 22+; no packages).
+
 No packages to install, no login screen. It listens on 127.0.0.1 only. Projects live in `~/ClaudeWorkbench/projects`; folders you open stay where they are.
 
 ## Layout
@@ -27,12 +29,15 @@ Four floating panels (collapse to icons below ~1100px):
 - **Database:** linked Supabase project, tables, rows (filter, sort, paging, CSV), structure, row-level-security rules, migrations, SQL runner, Claude writes SQL
 - **Project links + Settings:** one GitHub, Supabase and Cloudflare account (tokens kept in the macOS Keychain, Windows DPAPI, or libsecret/0600 file); per-project repo / database / Cloudflare link
 - **Agents and skills** per project (saved in `.claude/`)
+- **Publish to CreatorSphere:** send a design or any .html file to a CreatorSphere demo (shared by email) or a listing/project custom page; import Claude Design artifacts into design/ (uses `claude -p` with only the Artifact tool, about $0.25–0.50 per import). Crew PIN in the keychain, token in memory only.
 
 ## Production database guardrails
 Reads use Supabase's read-only endpoint. Sensitive-looking columns (email, phone, token...) are hidden by default. Changes need an unlock (type the project name, 15 minutes), only INSERT/UPDATE/DELETE with a WHERE are allowed, each is previewed with EXPLAIN and confirmed, and DROP/TRUNCATE/ALTER/GRANT/CREATE are always blocked. Every statement is logged to `~/ClaudeWorkbench/audit.log`.
 
 ## Not included
 Desktop-app packaging (Electron). iOS. A live Claude Design editor frame (claude.ai refuses to be framed).
+CreatorSphere demos are single-file HTML; window.claude artifact features don't work there.
+Artifact import limits `claude -p` to the Artifact tool (no Bash, Write, web or MCP tools; anything that would prompt is denied), but Claude Code has no rule that limits that tool to reading, so the read-only limit is the prompt's instruction. Delete still always asks, so it is denied.
 
 ## Safety
 Host/Origin checks, confined paths, git run without a shell, designs served sandboxed, dotfiles never served, no bypass-permissions mode, tokens never written to project files.

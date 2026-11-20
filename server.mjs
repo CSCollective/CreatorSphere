@@ -11,7 +11,8 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { templates } from "./templates.mjs";
 import * as integ from "./integrations.mjs";
-import { getSecret } from "./secrets.mjs";
+import { getSecret, setSecret, deleteSecret } from "./secrets.mjs";
+import * as cs from "./creatorsphere.mjs";
 import * as db from "./db.mjs";
 import * as dg from "./diagrams.mjs";
 import * as droid from "./android.mjs";
@@ -764,6 +765,81 @@ async function listDesigns(project) {
     .then((a) => a.sort((x, y) => y.modified - x.modified));
 }
 
+// ---------- CreatorSphere: crew PIN in the keychain, login token in creatorsphere.mjs memory only ----------
+const CS_REPO_DEFAULT = path.join(os.homedir(), "Documents", "GitHub", "CreatorSphere");
+const CS_PIN = "creatorsphere-pin";
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const csCreds = async () => {
+  const c = (await loadConfig()).creatorsphere;
+  const pin = await getSecret(CS_PIN);
+  return c?.crewId && pin ? { crewId: c.crewId, pin } : null;
+};
+// A refused PIN is remembered (non-secret flag) so neither a settings save nor a
+// restart spends another try: 4 wrong PINs lock the crew account for 15 minutes.
+const csConfigure = async () => cs.configure(csCreds, {
+  rejected: !!(await loadConfig()).creatorsphere?.pinRejected,
+  onReject: async () => { const cfg = await loadConfig(); if (cfg.creatorsphere) { cfg.creatorsphere.pinRejected = true; await saveConfig(cfg); } },
+});
+await csConfigure();
+
+async function csRoutes(req, res, m, sub) {
+  const cfg = await loadConfig();
+  const c = cfg.creatorsphere || {};
+  if (m === "GET" && !sub) {
+    const connected = !!(c.crewId && (await getSecret(CS_PIN)));
+    return json(res, 200, { connected, pinRejected: cs.isBlocked(), crewId: c.crewId || null, crewName: c.crewName || null, repo: c.repo || CS_REPO_DEFAULT, site: c.site || "" });
+  }
+  if (m === "GET" && sub === "crew") return json(res, 200, await cs.listCrew());
+  if (m === "GET" && sub === "items") return json(res, 200, await cs.items());
+  if (m === "GET" && sub === "contract") return json(res, 200, { text: await cs.readContract(c.repo || CS_REPO_DEFAULT) });
+  if (m === "PUT" && !sub) {
+    const body = await readBody(req);
+    const crewId = String(body.crewId || "");
+    const pin = String(body.pin || "");
+    const repo = String(body.repo || "").trim();
+    const site = String(body.site || "").trim();
+    if (!UUID_RE.test(crewId)) throw httpError(400, "Pick your name from the crew list.");
+    const keepPin = !pin && crewId === c.crewId && (await getSecret(CS_PIN));
+    if (!keepPin && !/^\d{6}$/.test(pin)) throw httpError(400, "Your PIN must be exactly 6 digits.");
+    if (site && !/^https?:\/\//i.test(site)) throw httpError(400, "The site address must start with http:// or https://.");
+    if (!keepPin) {
+      await cs.login(crewId, pin); // a wrong PIN surfaces the server's message
+      await setSecret(CS_PIN, pin);
+    }
+    const crewName = (await cs.listCrew()).find((x) => x.id === crewId)?.name || "";
+    const fresh = await loadConfig(); // re-read: login and listCrew took time, and onReject may have written
+    const prev = fresh.creatorsphere || {};
+    fresh.creatorsphere = { ...prev, crewId, crewName, repo: repo || prev.repo || "", site };
+    if (!keepPin) delete fresh.creatorsphere.pinRejected;
+    await saveConfig(fresh);
+    if (!keepPin) await csConfigure(); // only a new crew or PIN may lift a block
+    return json(res, 200, { ok: true, crewName });
+  }
+  if (m === "DELETE" && !sub) {
+    await deleteSecret(CS_PIN);
+    const { crewId, crewName, pinRejected, ...rest } = c;
+    cfg.creatorsphere = rest;
+    await saveConfig(cfg);
+    await csConfigure();
+    return json(res, 200, { ok: true });
+  }
+  if (m === "POST" && sub === "import") {
+    const { project, url, board } = await readBody(req);
+    const clean = cs.artifactUrl(url);
+    const cwd = await projectDir(project);
+    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: c.repo || CS_REPO_DEFAULT }));
+  }
+  if (m === "POST" && sub === "publish") {
+    const { project, app, file, target } = await readBody(req);
+    const { target: f } = await resolveInApp(project, app || "", file);
+    if (!/\.html?$/i.test(f)) throw httpError(400, "Pick an .html file.");
+    const r = await cs.publish(await fs.readFile(f), target);
+    const site = c.site || "";
+    return json(res, 200, { ...r, link: r.kind === "demo" ? (site ? new URL("client.html", site.replace(/\/?$/, "/")).href : "client.html") : null });
+  }
+  return json(res, 404, { error: "Not found" });
+}
+
 // ---------- system check ----------
 async function systemCheck() {
   const ver = async (name, cmd, args, opts) => {
@@ -954,6 +1030,7 @@ const server = http.createServer(async (req, res) => {
         if (m === "PUT" && p) { const r = await integ.connect(p, (await readBody(req)).token, cfg); await saveConfig(cfg); return json(res, 200, r); }
         if (m === "DELETE" && p) { await integ.disconnect(p, cfg); await saveConfig(cfg); return json(res, 200, { ok: true }); }
       }
+      if (a === "creatorsphere") return await csRoutes(req, res, m, p);
       if (a === "projects" && p && b === "github") {
         const dir = await projectDir(p), wb = await readWb(dir);
         const g = await gitStatus(p);
