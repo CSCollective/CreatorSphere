@@ -436,3 +436,17 @@ export async function importArtifact({ bin, shell, cwd, url, board, repo, timeou
     await fs.rmdir(path.join(cwd, ".workbench-import")).catch(() => {});
   }
 }
+
+// Keep CONTRACT.md in a linked project the same as the site's contract. Never throws.
+export async function syncContract(dir, siteDir) {
+  try {
+    const wb = JSON.parse(await fs.readFile(path.join(dir, ".workbench.json"), "utf8"));
+    if (!wb.creatorsphere) return "skipped";
+    const text = await readContract(siteDir);
+    const file = path.join(dir, "CONTRACT.md");
+    const cur = await fs.readFile(file, "utf8").catch(() => null);
+    if (cur === text) return "same";
+    await fs.writeFile(file, text);
+    return cur === null ? "created" : "updated";
+  } catch { return "skipped"; }
+}

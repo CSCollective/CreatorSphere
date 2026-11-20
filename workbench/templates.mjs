@@ -19,7 +19,7 @@ dist
 
 export const templates = {
   "static-site": {
-    label: "Static website (HTML/CSS/JS)",
+    label: "Website (HTML/CSS/JS)",
     files: {
       "index.html": `<!doctype html>
 <html lang="en">
@@ -161,7 +161,7 @@ http.createServer(async (req, res) => {
   },
 
   "expo-app": {
-    label: "Expo (React Native) app",
+    label: "React Native app (Expo)",
     files: {
       "package.json": `{
   "name": "{{name}}",
@@ -215,3 +215,92 @@ export default function Home() {
     },
   },
 };
+
+const csClaude = (what, kind) => claudeMd(`A CreatorSphere ${what}. It is published to ${kind === "product" ? "listing" : "portfolio entry"} {{csId}} from Workbench.`,
+  `- The page MUST follow \`CONTRACT.md\` in this folder (the CreatorSphere custom-page contract). Read it before editing.
+- It must stay ONE self-contained HTML file (\`index.html\`), under 200 KB, with no external network calls.
+`);
+const csWb = (kind) => `{"creatorsphere":{"kind":"${kind}","id":"{{csId}}"}}\n`;
+
+Object.assign(templates, {
+  "cs-listing": {
+    label: "Product listing page",
+    kind: "product",
+    files: {
+      "index.html": `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:32px 20px;max-width:640px}
+.price{font-size:28px;font-weight:700;margin:8px 0 20px}
+button{font:inherit;padding:12px 24px;border:0;border-radius:6px;background:#111;color:#fff;cursor:pointer}
+</style>
+</head>
+<body>
+<h1 id="name"></h1>
+<p id="blurb"></p>
+<div class="price" data-cs="price"></div>
+<button data-cs="add-to-cart" data-qty="1">Add to cart</button>
+<script>
+document.getElementById("name").textContent = CreatorSphere.product.name;
+document.getElementById("blurb").textContent = CreatorSphere.product.blurb;
+</script>
+</body>
+</html>
+`,
+      "CLAUDE.md": csClaude("product listing page", "product"),
+      ".workbench.json": csWb("product"),
+      ".gitignore": gitignore,
+    },
+  },
+  "cs-portfolio": {
+    label: "Portfolio page",
+    kind: "project",
+    files: {
+      "index.html": `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{name}}</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:32px 20px;max-width:640px}
+.meta{color:#666}
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p class="meta"><span id="client"></span> · <span id="year"></span></p>
+<p id="blurb"></p>
+<script>
+var p = window.CreatorSphere.project;
+document.getElementById("title").textContent = p.title;
+document.getElementById("client").textContent = p.client;
+document.getElementById("year").textContent = p.year;
+document.getElementById("blurb").textContent = p.blurb;
+</script>
+</body>
+</html>
+`,
+      "CLAUDE.md": csClaude("portfolio page", "project"),
+      ".workbench.json": csWb("project"),
+      ".gitignore": gitignore,
+    },
+  },
+});
+
+// Start row first, in this order; everything else goes under "More".
+const START = ["cs-listing", "cs-portfolio", "static-site", "expo-app"];
+const all = { ...templates };
+for (const id of Object.keys(templates)) delete templates[id];
+for (const id of [...START, ...Object.keys(all).filter((i) => !START.includes(i))]) templates[id] = { ...all[id], group: START.includes(id) ? "start" : "more" };
+
+export function renderTemplate(id, { name, csId } = {}) {
+  const t = Object.hasOwn(templates, id) ? templates[id] : null;
+  if (!t) throw Object.assign(new Error("Unknown template"), { status: 400 });
+  if (t.kind && !csId) throw Object.assign(new Error("Pick the CreatorSphere item to link."), { status: 400 });
+  return Object.fromEntries(Object.entries(t.files).map(([f, c]) => [f, c.replaceAll("{{name}}", name).replaceAll("{{csId}}", csId || "")]));
+}
