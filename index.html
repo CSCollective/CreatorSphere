@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./support.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
 <script src="./supabase-client.js"></script>
+<script src="./demo-frame.js"></script>
 </head>
 <body>
 <x-dc>
@@ -922,6 +923,93 @@ input,textarea,select,button{font-family:inherit}
           </sc-for>
         </div>
       </section>
+
+      <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-top:2px solid #f4f3ef;display:flex;flex-direction:column;gap:24px">
+        <div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px">
+          <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(34px,5vw,64px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Client<br>demos</h2>
+          <button onClick="{{ pt.addDemo }}" style="cursor:pointer;padding:14px 18px;background:transparent;color:#f4f3ef;border:2px dashed #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="border-style:solid">+ New demo</button>
+        </div>
+        <p style="margin:0;max-width:640px;font:400 15px/1.5 'Archivo',sans-serif;color:#bdbbb4">Upload a single HTML file, then share it by email. Clients log in with a code sent to that email and only see demos shared with them.</p>
+        <sc-if value="{{ pt.noDemos }}" hint-placeholder-val="{{ false }}">
+          <p style="margin:0;font:600 13px/1.5 'JetBrains Mono',monospace;color:#8a8882">No demos yet.</p>
+        </sc-if>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <sc-for list="{{ pt.demos }}" as="d" hint-placeholder-count="2">
+            <div style="border:2px solid #f4f3ef;min-width:0">
+              <div onClick="{{ d.toggle }}" style="cursor:pointer;display:flex;align-items:center;gap:14px;padding:12px 16px" style-hover="background:#141413">
+                <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:6px">
+                  <span style="font-weight:900;font-stretch:112%;font-size:19px;line-height:1.05;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ d.title }}</span>
+                  <span style="font:500 12px/1.3 'JetBrains Mono',monospace;color:#8a8882">{{ d.sub }}</span>
+                </div>
+                <span style="flex:none;padding:5px 8px;background:{{ d.badgeBg }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ d.badge }}</span>
+                <span style="flex:none;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;white-space:nowrap">{{ d.toggleLabel }}</span>
+              </div>
+              <sc-if value="{{ d.open }}" hint-placeholder-val="{{ false }}">
+              <div style="border-top:2px solid #f4f3ef;padding:clamp(16px,2.5vw,26px);display:flex;flex-direction:column;gap:26px">
+                <sc-if value="{{ d.canEdit }}" hint-placeholder-val="{{ true }}">
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:22px">
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Demo</span>
+                    <input value="{{ d.titleFld.value }}" onChange="{{ d.titleFld.set }}" maxLength="80" placeholder="Title the client sees" style="padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                    <textarea value="{{ d.note.value }}" onChange="{{ d.note.set }}" maxLength="500" placeholder="Note for the client (optional)" style="min-height:88px;resize:vertical;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Expires · optional</span>
+                    <input type="date" value="{{ d.expires.value }}" onChange="{{ d.expires.set }}" aria-label="Expiry date" style="padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none;color-scheme:dark" style-focus="border-color:oklch(0.8 0.17 95)">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">HTML file · single file, 10 MB max</span>
+                    <label style="cursor:pointer;align-self:flex-start;padding:12px 16px;border:2px solid #f4f3ef;font:700 13px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em" style-hover="background:#f4f3ef;color:#0b0b0a">{{ d.fileLabel }}<input type="file" accept=".html,text/html" onChange="{{ d.pickFile }}" style="display:none"></label>
+                  </div>
+                </div>
+                <sc-if value="{{ d.hasPreview }}" hint-placeholder-val="{{ false }}">
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Preview · the file you picked</span>
+                    <iframe title="Demo preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox" srcDoc="{{ d.previewDoc }}" style="width:100%;height:420px;border:2px solid #f4f3ef;background:#fff"></iframe>
+                  </div>
+                </sc-if>
+                <span style="font:500 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">To see the live copy, share it with your own email and open it from the client login.</span>
+                </sc-if>
+                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:22px">
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Shared with</span>
+                    <sc-for list="{{ d.shares }}" as="s" hint-placeholder-count="2">
+                      <div style="display:flex;align-items:center;gap:8px;font:500 13px/1.3 'JetBrains Mono',monospace">
+                        <span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis">{{ s.email }}</span>
+                        <sc-if value="{{ d.canEdit }}" hint-placeholder-val="{{ true }}">
+                          <button onClick="{{ s.remove }}" aria-label="Stop sharing" style="cursor:pointer;width:26px;height:26px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace" style-hover="background:#f4f3ef;color:#0b0b0a">✕</button>
+                        </sc-if>
+                      </div>
+                    </sc-for>
+                    <sc-if value="{{ d.canEdit }}" hint-placeholder-val="{{ true }}">
+                      <div style="display:flex;gap:8px">
+                        <input type="email" value="{{ d.email.value }}" onChange="{{ d.email.set }}" onKeyDown="{{ d.emailKey }}" maxLength="254" placeholder="client@example.com" aria-label="Client email" style="flex:1;min-width:0;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 15px/1.4 'Archivo',sans-serif;outline:none" style-focus="border-color:oklch(0.8 0.17 95)">
+                        <button onClick="{{ d.share }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Share</button>
+                      </div>
+                    </sc-if>
+                    <span style="font:500 12px/1.4 'JetBrains Mono',monospace;color:#8a8882">Clients log in at {{ d.clientLink }}</span>
+                  </div>
+                  <div style="display:flex;flex-direction:column;gap:10px">
+                    <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Recent views</span>
+                    <sc-if value="{{ d.noViews }}" hint-placeholder-val="{{ false }}">
+                      <span style="font:500 13px/1.3 'JetBrains Mono',monospace;color:#8a8882">No views yet.</span>
+                    </sc-if>
+                    <sc-for list="{{ d.views }}" as="v" hint-placeholder-count="2">
+                      <span style="font:500 13px/1.3 'JetBrains Mono',monospace">{{ v.email }} · {{ v.at }}</span>
+                    </sc-for>
+                  </div>
+                </div>
+                <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px;border-top:2px solid #2a2a28">
+                  <span style="margin-right:auto;font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ d.msg }}</span>
+                  <sc-if value="{{ d.canEdit }}" hint-placeholder-val="{{ true }}">
+                    <button onClick="{{ d.revoke }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:oklch(0.62 0.2 25);border-color:oklch(0.62 0.2 25)">{{ d.revokeLabel }}</button>
+                    <button onClick="{{ d.save }}" style="cursor:pointer;padding:12px 18px;background:#f4f3ef;color:#0b0b0a;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;box-shadow:4px 4px 0 {{ pt.tint }}">Save</button>
+                  </sc-if>
+                </div>
+              </div>
+              </sc-if>
+            </div>
+          </sc-for>
+        </div>
+      </section>
     </main>
   </sc-if>
 
@@ -1080,6 +1168,8 @@ const NEW = { msg:'', confirm:false, dirty:false, busy:false };
 const productDraft = r => { const custom = (r.specs || []).length > 0;
   return { ...NEW, key:r.id, id:r.id, name:r.name, amount: r.price_amount == null ? '' : String(r.price_amount), from:!!r.price_from, cat:r.cat, digital:!!r.digital, blurb:r.blurb, description:r.description,
     specs: custom ? r.specs.map(x => ({ ...x })) : [], specsCustom:custom, images:[...(r.images || [])], makers:[...(r.makers || [])], published:!!r.published }; };
+const demoDraft = r => ({ key:r.id, id:r.id, title:r.title, note:r.note, expires:(r.expires_at || '').slice(0, 10), revoked:!!r.revoked_at, hasFile:r.has_file,
+  shares:r.shares, views:r.views, file:null, html:'', email:'', msg:'', busy:false, confirm:false, dirty:false });
 const projectDraft = r => ({ ...NEW, key:r.id, id:r.id, title:r.title, client:r.client, year:r.year, blurb:r.blurb, image:r.image || '', services:[...(r.services || [])], crew:[...(r.crew || [])], published:!!r.published });
 // The two things the crew publish from the portal; `open` is the state key holding the expanded editor.
 const KINDS = {
@@ -1231,20 +1321,21 @@ class Component extends DCLogic {
   }
   enter(crewId, nav){
     const m = CREW.find(c => c.id === crewId); if (!m) return;
-    this.setState({ me:crewId, door:DOOR0, pfMsg:'', photoMsg:'', listings:[], works:[], editing:null, editingW:null,
+    this.setState({ me:crewId, door:DOOR0, pfMsg:'', photoMsg:'', listings:[], works:[], demos:[], editing:null, editingW:null, editingD:null,
       pf:{ status:m.status, bio:m.bio, svcs:SVC.filter(s => s.members.includes(m.name)).map(s => s.id) } });
     this.loadMine();
     if (nav) this.go('portal');
   }
   // Drafts are hidden from the public tables, so the portal asks for its own copy.
   async loadMine(){
-    try { const [a, b] = await Promise.all([this.rpc('crew_my_products', {}), this.rpc('crew_my_projects', {})]);
-      this.setState({ listings:a.products.map(productDraft), works:b.projects.map(projectDraft) }); } catch(e) {}
+    // Demos fail soft so listings still load if the demos migration isn't live yet.
+    try { const [a, b, c] = await Promise.all([this.rpc('crew_my_products', {}), this.rpc('crew_my_projects', {}), this.rpc('crew_list_demos', {}).catch(() => ({ demos:[] }))]);
+      this.setState({ listings:a.products.map(productDraft), works:b.projects.map(projectDraft), demos:c.demos.map(demoDraft) }); } catch(e) {}
   }
   logout(expired){
     const t = this._token; this._token = null; try { sessionStorage.removeItem(TOKEN_KEY); } catch(e) {}
     if (t && !expired && window.sb) window.sb.rpc('crew_logout', { p_token:t }).then(() => {}, () => {});
-    this.setState({ me:null, pf:null, listings:[], works:[], door:{ ...DOOR0, err: expired ? 'Your session ended — log in again.' : '' } });
+    this.setState({ me:null, pf:null, listings:[], works:[], demos:[], editingD:null, door:{ ...DOOR0, err: expired ? 'Your session ended — log in again.' : '' } });
     this.go(expired ? 'door' : 'home');
   }
   async saveProfile(){
@@ -1297,6 +1388,47 @@ class Component extends DCLogic {
     this.setItem(list, key, { msg:'Deleting…', busy:true });
     try { await this.rpc(K.del, { p_id:l.id }); await this.loadData(); drop(); }
     catch(e) { this.setItem(list, key, { msg:e.message, confirm:false, busy:false }); }
+  }
+  async pickDemo(key, file){
+    if (!file) return;
+    if (file.size > 10485760) return this.setItem('demos', key, { msg:'Demo is over 10 MB.' });
+    if (!/\.html?$/i.test(file.name)) return this.setItem('demos', key, { msg:'Pick a single .html file.' });
+    const html = await file.text();
+    this.setItem('demos', key, { file, html, dirty:true, msg:'' });
+  }
+  // Server copy wins for shares/views; unsaved edits and the picked file stay.
+  putDemo(key, p){ this.setState(s => ({ editingD: s.editingD === key && p.key ? p.key : s.editingD, demos: s.demos.map(x => x.key === key ? { ...x, ...p } : x) })); }
+  async saveDemo(key){
+    const d = this.state.demos.find(x => x.key === key); if (!d || d.busy) return;
+    this.setItem('demos', key, { msg:'Saving…', confirm:false, busy:true });
+    try {
+      let t = null;
+      if (d.file) {
+        t = await this.rpc('crew_demo_upload_ticket', {});
+        const up = await window.sb.storage.from('demos').upload(t.path, d.file, { contentType:'text/html' });
+        if (up.error) throw new Error('Upload failed. Try again.');
+      }
+      const r = await this.rpc('crew_save_demo', { p_id:d.id, p_data:{ title:d.title, note:d.note, expires_at: d.expires ? d.expires + 'T23:59:59Z' : null, path: t ? t.path : null } });
+      this.putDemo(key, { ...demoDraft(r.demo), html:d.html, msg:'Saved ✓' });
+    } catch(e) { this.setItem('demos', key, { msg:e.message, busy:false }); }
+  }
+  async shareDemo(key, email){
+    const d = this.state.demos.find(x => x.key === key); if (!d || d.busy) return;
+    if (!d.id) return this.setItem('demos', key, { msg:'Save the demo first.' });
+    const fn = email ? 'crew_unshare_demo' : 'crew_share_demo';
+    this.setItem('demos', key, { msg:'', busy:true });
+    try { const r = await this.rpc(fn, { p_id:d.id, p_email: email || d.email });
+      this.putDemo(key, { shares:r.demo.shares, views:r.demo.views, email: email ? d.email : '', busy:false }); }
+    catch(e) { this.setItem('demos', key, { msg:e.message, busy:false }); }
+  }
+  unshareDemo(key, email){ return this.shareDemo(key, email); }
+  async revokeDemo(key){
+    const d = this.state.demos.find(x => x.key === key); if (!d || d.busy) return;
+    if (!d.id) return this.setState(s => ({ demos: s.demos.filter(x => x.key !== key) }));
+    if (!d.confirm) return this.setItem('demos', key, { confirm:true, msg:'The client loses access for good.' });
+    this.setItem('demos', key, { msg:'Revoking…', busy:true });
+    try { const r = await this.rpc('crew_revoke_demo', { p_id:d.id }); this.putDemo(key, { ...demoDraft(r.demo), msg:'Revoked.' }); }
+    catch(e) { this.setItem('demos', key, { msg:e.message, confirm:false, busy:false }); }
   }
   doorVals(){
     const d = this.state.door, m = CREW.find(c => c.id === d.crewId) || {}, ready = this.state.data === 'ok';
@@ -1368,7 +1500,29 @@ class Component extends DCLogic {
             pick: () => set({ cat:id, digital: (id === 'soft' || id === 'service') ? true : (id === 'build' || id === 'print') ? false : l.digital }) }; }),
           specs: specs.map((r, i) => ({ k:cell(i, 'k'), v:cell(i, 'v'), remove: () => setSpecs(specs.filter((_, n) => n !== i)) })),
           specsNote: l.specsCustom ? 'Custom rows for this listing.' : l.cat ? 'Standard rows for this category — edit any of them to customise.' : 'Pick a category to get the standard rows.',
-          addSpec: () => setSpecs([...specs, { k:'', v:'' }]), canAddSpec: specs.length < 8, resetSpecs: () => set({ specs:[], specsCustom:false }), canReset: l.specsCustom }; }) };
+          addSpec: () => setSpecs([...specs, { k:'', v:'' }]), canAddSpec: specs.length < 8, resetSpecs: () => set({ specs:[], specsCustom:false }), canReset: l.specsCustom }; }),
+      addDemo: () => { const key = 'new-' + Date.now();
+        this.setState(s => ({ demos:[{ ...demoDraft({ id:null, title:'', note:'', expires_at:null, revoked_at:null, has_file:false, shares:[], views:[] }), key, dirty:true }, ...s.demos], editingD:key })); },
+      noDemos: !this.state.demos.length,
+      demos: this.state.demos.map(d => { const open = this.state.editingD === d.key, set = p => this.setItem('demos', d.key, { ...p, msg:'', confirm:false, dirty:true });
+        const fld = k => ({ value:d[k], set: e => set({ [k]:e.target.value }) });
+        const expired = !!d.expires && new Date(d.expires + 'T23:59:59Z') < new Date();
+        return { title: d.title || 'Untitled demo', open,
+          sub: d.revoked ? 'Revoked' : [`${d.shares.length} shared`, `${d.views.length} views`, d.expires ? 'expires ' + d.expires : null].filter(Boolean).join(' · '),
+          badge: d.dirty ? 'Unsaved' : d.revoked ? 'Revoked' : expired ? 'Expired' : 'Live',
+          badgeBg: d.dirty ? 'oklch(0.8 0.17 95)' : d.revoked || expired ? '#8a8882' : 'oklch(0.76 0.17 150)',
+          toggle: () => this.setState({ editingD: open ? null : d.key }), toggleLabel: open ? 'Close ✕' : 'Edit →',
+          titleFld:fld('title'), note:fld('note'), expires:fld('expires'),
+          email:{ value:d.email, set: e => this.setItem('demos', d.key, { email:e.target.value, msg:'' }) },
+          emailKey: e => { if (e.key === 'Enter') this.shareDemo(d.key); },
+          pickFile: e => { const f = e.target.files[0]; e.target.value = ''; this.pickDemo(d.key, f); },
+          fileLabel: d.hasFile || d.file ? 'Replace HTML file' : 'Pick HTML file',
+          hasPreview: !!d.html, previewDoc: d.html ? window.CSDemo.wrap(d.html) : '',
+          shares: d.shares.map(email => ({ email, remove: () => this.unshareDemo(d.key, email) })), share: () => this.shareDemo(d.key),
+          views: d.views.map(v => ({ email:v.email, at:new Date(v.at).toLocaleString('en-GB') })), noViews: !d.views.length,
+          save: () => this.saveDemo(d.key), revoke: () => this.revokeDemo(d.key),
+          revokeLabel: !d.id ? 'Discard' : d.confirm ? 'Sure? Revoke' : 'Revoke', msg:d.msg, canEdit: !d.revoked,
+          clientLink: location.origin + location.pathname.replace(/[^/]*$/, '') + 'client.html' }; }) };
   }
   viewProduct(id){ this.setState({ page:'product', productId:id, pimg:0 }); window.scrollTo(0,0); }
   productVals(){
@@ -1419,7 +1573,7 @@ class Component extends DCLogic {
     };
   }
   state = { page:'home', hover:null, filter:'all', bookOpen:false, sent:false, crews:[], storeCat:'all', cart:[], cartOpen:false, step:'cart', order:null,
-    data:'loading', door:DOOR0, me:null, pf:null, pfMsg:'', photoMsg:'', listings:[], works:[], editing:null, editingW:null, pimg:0 };
+    data:'loading', door:DOOR0, me:null, pf:null, pfMsg:'', photoMsg:'', listings:[], works:[], demos:[], editing:null, editingW:null, editingD:null, pimg:0 };
   heroRef = React.createRef();
   heroMove = (e) => { this._mx = e.clientX; this._my = e.clientY; if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; const root = this.heroRef.current; if (!root) return;

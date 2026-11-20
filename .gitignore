@@ -1,3 +1,6 @@
 # Source photos and screenshots: kept locally, not part of the published site
 uploads/
 screenshots/
+
+# Test dependencies
+tests/node_modules/

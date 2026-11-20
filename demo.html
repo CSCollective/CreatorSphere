@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CreatorSphere · Demo</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2"></script>
+<script src="./supabase-client.js"></script>
+<script src="./demo-frame.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&amp;family=Bungee&amp;family=Bungee+Outline&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{margin:0;background:#0b0b0a;color:#f4f3ef;font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+a{color:#f4f3ef;text-decoration:none}a:hover{color:oklch(0.8 0.17 95)}
+.bar{height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.bar .brand{color:oklch(0.8 0.17 95)}
+.bar #title{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bar button{margin-left:auto;font:inherit;letter-spacing:inherit;text-transform:inherit;padding:6px 10px;border:2px solid #f4f3ef;border-radius:0;background:#0b0b0a;color:#f4f3ef;cursor:pointer}
+#demo{display:block;width:100%;height:calc(100vh - 44px);border:0;background:#fff}
+#gone{padding:48px 16px;font-size:18px}
+#gone a{text-decoration:underline}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="bar">
+  <a class="brand" href="client.html">CreatorSphere</a>
+  <span aria-hidden="true">·</span>
+  <span id="title"></span>
+  <button type="button" id="logout">Log out</button>
+</div>
+<iframe id="demo" title="Demo" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-popups-to-escape-sandbox" hidden></iframe>
+<p id="gone" hidden>This demo isn't available. <a href="client.html">Back to your demos</a></p>
+<script>
+(function () {
+  const frame = document.getElementById('demo');
+  frame.setAttribute('sandbox', CSDemo.SANDBOX); // set before any srcdoc
+
+  function gone() {
+    frame.remove();
+    document.getElementById('gone').hidden = false;
+  }
+
+  async function load() {
+    const { data: s } = await sb.auth.getSession();
+    if (!s || !s.session) { location.replace('client.html'); return; }
+    const id = decodeURIComponent(location.hash.slice(1));
+    const { data: demo } = await sb.from('demos').select('title,path').eq('id', id).maybeSingle();
+    if (!demo) return gone();
+    document.getElementById('title').textContent = demo.title;
+    const { data: blob, error } = await sb.storage.from('demos').download(demo.path);
+    if (error || !blob) return gone();
+    frame.srcdoc = CSDemo.wrap(await blob.text());
+    frame.hidden = false;
+    document.title = demo.title;
+    Promise.resolve(sb.rpc('client_log_view', { p_demo_id: id })).catch(() => {}); // builder is only thenable
+  }
+
+  window.addEventListener('hashchange', () => location.reload());
+  document.getElementById('logout').addEventListener('click', async () => {
+    await sb.auth.signOut();
+    location.href = 'client.html';
+  });
+  load().catch(gone);
+})();
+</script>
+</body>
+</html>

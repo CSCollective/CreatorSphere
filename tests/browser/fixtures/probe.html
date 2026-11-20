@@ -1,0 +1,4 @@
+<!doctype html><html><head><title>probe</title></head><body><script>
+localStorage.setItem('k','v'); document.body.dataset.ls = localStorage.getItem('k');
+try { document.body.dataset.leak = String(parent.sessionStorage.getItem('cs-crew-session')); } catch (e) { document.body.dataset.leak = 'blocked'; }
+</script></body></html>
