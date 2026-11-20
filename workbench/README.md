@@ -31,6 +31,8 @@ Four floating panels (collapse to icons below ~1100px):
 - **Agents and skills** per project (saved in `.claude/`)
 - **Publish to CreatorSphere:** send a design or any .html file to a CreatorSphere demo (shared by email) or a listing/project custom page; import Claude Design artifacts into design/ (uses `claude -p` with only the Artifact tool, about $0.25–0.50 per import). Crew PIN in the keychain, token in memory only.
 
+A linked project's `CONTRACT.md` is refreshed from `site/docs/custom-page-contract.md` every time the project opens, under a first-line comment saying so. Edits to it are overwritten; change the source or put notes in `CLAUDE.md`. A symlinked `CONTRACT.md` is replaced by a real file, never written through.
+
 ## Production database guardrails
 Reads use Supabase's read-only endpoint. Sensitive-looking columns (email, phone, token...) are hidden by default. Changes need an unlock (type the project name, 15 minutes), only INSERT/UPDATE/DELETE with a WHERE are allowed, each is previewed with EXPLAIN and confirmed, and DROP/TRUNCATE/ALTER/GRANT/CREATE are always blocked. Every statement is logged to `~/ClaudeWorkbench/audit.log`.
 

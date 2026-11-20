@@ -47,7 +47,25 @@ test("draft listing is created unpublished and linked", async () => {
   const wb = JSON.parse(await fs.readFile(path.join(projDir("draft1"), ".workbench.json"), "utf8"));
   assert.equal(wb.creatorsphere.kind, "product");
   assert.ok(wb.creatorsphere.id);
-  assert.equal(await fs.readFile(path.join(projDir("draft1"), "CONTRACT.md"), "utf8"), "contract v1\n");
+  assert.equal((await fs.readFile(path.join(projDir("draft1"), "CONTRACT.md"), "utf8")).replace(/^<!--.*-->\n/, ""), "contract v1\n");
+  assert.match(await fs.readFile(path.join(projDir("draft1"), "CONTRACT.md"), "utf8"), /^<!-- Refreshed from site\/docs\/custom-page-contract.md on open\. Don't edit/);
+});
+
+test("failed file write removes the draft item", async () => {
+  const root = path.join(home, "ClaudeWorkbench/projects");
+  const before = fake.state.products.length;
+  await fs.chmod(root, 0o500);
+  try {
+    const r = await api("/projects", "POST", { name: "orphan1", template: "cs-listing", creatorsphere: { kind: "product", draft: true } });
+    assert.ok(r.status >= 400, JSON.stringify(r));
+  } finally { await fs.chmod(root, 0o700); }
+  assert.equal(fake.state.products.length, before);
+});
+
+test("a .workbench.json containing null does not break overview", async () => {
+  assert.equal((await api("/projects", "POST", { name: "nullwb", template: "static-site" })).status, 201);
+  await fs.writeFile(path.join(projDir("nullwb"), ".workbench.json"), "null");
+  assert.equal((await api("/projects/nullwb/overview")).status, 200);
 });
 
 test("existing item links; foreign or wrong-kind refused", async () => {
@@ -66,7 +84,8 @@ test("opening a project refreshes CONTRACT.md", async () => {
   await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "contract v2\n");
   const r = await api("/projects/ex1/overview");
   assert.equal(r.body.contract, "updated");
-  assert.equal(await fs.readFile(path.join(projDir("ex1"), "CONTRACT.md"), "utf8"), "contract v2\n");
+  assert.equal((await fs.readFile(path.join(projDir("ex1"), "CONTRACT.md"), "utf8")).replace(/^<!--.*-->\n/, ""), "contract v2\n");
+  assert.equal((await api("/projects/ex1/overview")).body.contract, "same"); // header does not loop
 });
 
 test("link cannot be changed through PUT links", async () => {

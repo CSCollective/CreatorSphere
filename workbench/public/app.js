@@ -1691,6 +1691,7 @@ async function viewDemos(main) {
   if (!cat.demos) { box.append(h("p", { class: "err" }, "Demos aren't available on CreatorSphere yet.")); return; }
   const projects = cat.projects || [];
   // Before 0009 the demo rows have no project_id key at all.
+  if (cat.demos.some((x) => "project_id" in x)) delete sessionStorage.noLink0009; // migration 0009 is in
   const noLink = (cat.demos.length > 0 && cat.demos.every((x) => !("project_id" in x))) || sessionStorage.noLink0009 === "1";
   const act = (action, id, arg) => guard(async () => { await api("/creatorsphere/demo", { method: "POST", body: { action, id, arg } }); await render(); });
   const linkAct = (id, sel, old) => async () => {

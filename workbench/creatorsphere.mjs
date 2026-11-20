@@ -150,7 +150,7 @@ export const FIELDS = {
 };
 
 async function ownRow(kind, id) {
-  const k = PAGE[kind];
+  const k = Object.hasOwn(PAGE, kind) ? PAGE[kind] : null;
   if (!k) throw err(400, "Pick a listing or a portfolio entry.");
   const row = ((await crewRpc(k.list))[k.rows] || []).find((x) => x.id === id);
   if (!row) throw err(404, k.gone);
@@ -239,7 +239,7 @@ const PAGE = {
 export async function publish(html, target) {
   const kind = target?.kind;
   if (kind === "demo") return publishDemo(html, target);
-  const k = PAGE[kind];
+  const k = Object.hasOwn(PAGE, kind) ? PAGE[kind] : null;
   if (!k) throw err(400, "Pick where to publish.");
   if (html.length > PAGE_MAX) throw err(400, "Custom page is too big (200 KB max).");
   const text = html.toString("utf8");
@@ -437,13 +437,17 @@ export async function importArtifact({ bin, shell, cwd, url, board, repo, timeou
   }
 }
 
+const CONTRACT_HEADER = "<!-- Refreshed from site/docs/custom-page-contract.md on open. Don't edit; change the source or add notes in CLAUDE.md -->\n";
+
 // Keep CONTRACT.md in a linked project the same as the site's contract. Never throws.
 export async function syncContract(dir, siteDir) {
   try {
     const wb = JSON.parse(await fs.readFile(path.join(dir, ".workbench.json"), "utf8"));
-    if (!wb.creatorsphere) return "skipped";
-    const text = await readContract(siteDir);
+    if (!wb?.creatorsphere) return "skipped";
+    const text = CONTRACT_HEADER + await readContract(siteDir);
     const file = path.join(dir, "CONTRACT.md");
+    // Never write through a symlink: replace the link itself.
+    if ((await fs.lstat(file).catch(() => null))?.isSymbolicLink()) await fs.unlink(file);
     const cur = await fs.readFile(file, "utf8").catch(() => null);
     if (cur === text) return "same";
     await fs.writeFile(file, text);

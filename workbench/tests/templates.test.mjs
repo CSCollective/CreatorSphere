@@ -48,7 +48,28 @@ test("syncContract creates, keeps and refreshes CONTRACT.md", async () => {
   assert.equal(await syncContract(dir, site), "same");
   await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "v2");
   assert.equal(await syncContract(dir, site), "updated");
-  assert.equal(await fs.readFile(path.join(dir, "CONTRACT.md"), "utf8"), "v2");
+  assert.match(await fs.readFile(path.join(dir, "CONTRACT.md"), "utf8"), /^<!--.*-->\nv2$/);
+});
+
+test("syncContract replaces a symlinked CONTRACT.md and never writes through it", async () => {
+  const site = await fs.mkdtemp(path.join(os.tmpdir(), "site-"));
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "proj-"));
+  const outside = path.join(await fs.mkdtemp(path.join(os.tmpdir(), "out-")), "secret.txt");
+  await fs.mkdir(path.join(site, "docs"));
+  await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "v1");
+  await fs.writeFile(path.join(dir, ".workbench.json"), JSON.stringify({ creatorsphere: { kind: "product", id: "p1" } }));
+  await fs.writeFile(outside, "mine");
+  await fs.symlink(outside, path.join(dir, "CONTRACT.md"));
+  await syncContract(dir, site);
+  assert.equal(await fs.readFile(outside, "utf8"), "mine");
+  assert.ok(!(await fs.lstat(path.join(dir, "CONTRACT.md"))).isSymbolicLink());
+  assert.equal(await syncContract(dir, site), "same");
+});
+
+test("syncContract tolerates null .workbench.json", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "proj-"));
+  await fs.writeFile(path.join(dir, ".workbench.json"), "null");
+  assert.equal(await syncContract(dir, "/nope"), "skipped");
 });
 
 test("syncContract skips unlinked projects and missing sites", async () => {

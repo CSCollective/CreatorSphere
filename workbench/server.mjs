@@ -250,13 +250,19 @@ async function createProject({ name, template, creatorsphere: link }) {
       csId = link.id;
     }
   }
-  const files = renderTemplate(template, { name, csId });
-  for (const [rel, content] of Object.entries(files)) {
-    const file = path.join(dir, rel);
-    await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, content);
+  try {
+    const files = renderTemplate(template, { name, csId });
+    for (const [rel, content] of Object.entries(files)) {
+      const file = path.join(dir, rel);
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      await fs.writeFile(file, content);
+    }
+    await fs.mkdir(path.join(dir, ".claude", "agents"), { recursive: true });
+  } catch (e) {
+    // Don't orphan the draft we just made.
+    if (link?.draft && csId) await cs.deleteItem(t.kind, csId).catch(() => {});
+    throw e;
   }
-  await fs.mkdir(path.join(dir, ".claude", "agents"), { recursive: true });
   if (t.kind) await cs.syncContract(dir, await siteDir());
   await git(dir, ["init", "-b", "main"]);
   await git(dir, ["add", "-A"]);
@@ -302,7 +308,10 @@ async function overview(name) {
 
 // ---------- per-project settings (.workbench.json: links, preview command; never secrets) ----------
 async function readWb(dir) {
-  try { return JSON.parse(await fs.readFile(path.join(dir, ".workbench.json"), "utf8")); } catch { return {}; }
+  try {
+    const v = JSON.parse(await fs.readFile(path.join(dir, ".workbench.json"), "utf8"));
+    return v && typeof v === "object" && !Array.isArray(v) ? v : {};
+  } catch { return {}; }
 }
 async function writeWb(dir, patch) {
   const allowed = ["githubRepo", "supabaseRef", "supabaseEnv", "cloudflareProject", "previewCommand"];
