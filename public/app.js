@@ -50,7 +50,7 @@ applyTheme(store.get("theme", "graphite"));
 const enc = encodeURIComponent;
 const topbar = () => document.createDocumentFragment(); // old per-page top bars are gone; panels carry their own headers
 const ui = { project: null, proj: null, app: "", apps: [], tab: "preview", drawer: null, chatId: null, gitTimer: null };
-const TABS = [["preview", "Preview"], ["code", "Code"], ["diagrams", "Architecture"], ["design", "Design"], ["db", "Database"], ["device", "Emulator"], ["links", "Links"]];
+const TABS = [["preview", "Preview"], ["code", "Code"], ["diagrams", "Architecture"], ["design", "Design"], ["db", "Database"], ["links", "Links"]];
 const hueOf = (s) => { let x = 0; for (const c of s || "") x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
 const dotEl = (name, cls = "") => h("span", { class: "dot " + cls, style: `background:hsl(${hueOf(name)} 55% 38%)` }, (name || "?")[0].toUpperCase());
 
@@ -64,7 +64,7 @@ const go = (project, view) => { location.hash = project ? `#/p/${enc(project)}` 
 
 async function refreshProjects() { state.projects = await api("/projects"); }
 const isAndroid = () => !!ui.proj && (ui.proj.tags.includes("Android/Gradle") || ui.apps.some((a) => a.kind === "Android/Gradle"));
-const visibleTabs = () => TABS.filter(([k]) => k !== "device" || isAndroid());
+const visibleTabs = () => TABS;
 
 async function render() {
   if (location.hash.startsWith("#/chat-demo")) return chatDemo();
@@ -87,7 +87,7 @@ async function render() {
   const saved = store.get("app:" + proj.name, "");
   ui.app = ui.apps.some((a) => a.id === saved) ? saved : ui.apps[0].id;
   const vt = visibleTabs().map(([k]) => k);
-  const wanted = vt.includes(r.view) ? r.view : store.get("tab:" + proj.name, isAndroid() && !proj.tags.some((t) => t === "Expo") ? "device" : "preview");
+  const wanted = vt.includes(r.view) ? r.view : store.get("tab:" + proj.name, "preview");
   ui.tab = vt.includes(wanted) ? wanted : "preview";
   renderProjectRail(r, proj); renderAppRail(proj);
   buildShell(main, proj);
@@ -160,7 +160,7 @@ async function refreshPanels() { await Promise.all([renderDrawer(), gitBarRefres
 
 // ----- right column: tabs -----
 const tabLink = (label, tab, cls = "btn") => h("a", { class: cls, href: "#", onclick: (e) => { e.preventDefault(); openTab(tab); } }, label);
-const TAB_VIEWS = { preview: (b, p) => b.append(previewPane(p)), code: (b, p) => viewCode(b, p), diagrams: (b, p) => viewDiagrams(b, p), design: (b, p) => viewDesign(b, p), db: (b, p) => viewDb(b, p), device: (b, p) => viewDevice(b, p), links: (b, p) => viewLinks(b, p) };
+const TAB_VIEWS = { preview: (b, p) => b.append(previewSwitch(p)), code: (b, p) => viewCode(b, p), diagrams: (b, p) => viewDiagrams(b, p), design: (b, p) => viewDesign(b, p), db: (b, p) => viewDb(b, p), links: (b, p) => viewLinks(b, p) };
 function buildWorkCol(col, proj) {
   ui.tabsEl = h("div", { class: "tabs wtabs" });
   ui.workBody = h("div", { class: "wbody" });
@@ -589,7 +589,7 @@ const toolLine = (b) => {
   return h("div", { class: "tool" }, h("b", { style: "color:" + (/Edit|Write/.test(b.name) ? "var(--blue)" : /Bash/.test(b.name) ? "#bc8cff" : "var(--amber)") }, b.name.toUpperCase()), h("span", {}, String(target).slice(0, 200)));
 };
 
-function previewPane(proj) {
+function previewPane(proj, toAndroid) {
   const frameWrap = h("div", { style: "display:flex;flex-direction:column;align-items:stretch" });
   const log = h("div", { class: "console" }, "Press “start preview” to run your project.");
   const urlLine = h("div", { class: "hint mono" });
@@ -606,9 +606,11 @@ function previewPane(proj) {
     const r = await api(`/projects/${proj.name}/preview/check`, { method: "POST", body: {} });
     if (r.ok === null) return checkBox.replaceChildren(h("span", { class: "hint" }, r.message));
     if (r.ok) { checkBox.style.display = "none"; return; }
+    if (r.native) store.set("pmode:" + proj.name, "android");
     checkBox.replaceChildren(h("b", {}, r.blank ? "The page loaded but drew nothing" : "The page reports errors"),
       h("p", { class: "hint" }, r.native ? "Your app uses native-only code that cannot run in a web browser, so the web preview stays blank. Run it as a development build on a phone or the Android emulator instead (Expo Go cannot load custom native modules)." : "This is a problem inside your app, not in Workbench. Ask Claude to fix it with the errors below."),
       ...r.errors.map((e) => h("pre", { class: "mono", style: "white-space:pre-wrap;margin:4px 0;font-size:11px" }, e)),
+      r.native && toAndroid && h("button", { class: "go", onclick: () => toAndroid() }, "open in the Android emulator"),
       r.errors.length && h("button", { class: "ai sm", onclick: () => { draft(proj.name, "The web preview of this app is blank. Browser console errors:\n" + r.errors.join("\n") + "\nIf it can run on web, fix it; if it is native-only, tell me what to change or how to preview it instead."); toast("Added to the chat box."); } }, "✦ ask Claude to fix"));
   });
   const devs = h("div", { class: "tabs" });
@@ -1119,73 +1121,239 @@ async function viewDiagrams(main, proj) {
   drawList(); load();
 }
 
-// ---------- android emulator ----------
-async function viewDevice(main, proj) {
+// ---------- Preview: Web | Android switch ----------
+function previewSwitch(proj) {
+  const gradleOnly = isAndroid() && !proj.tags.includes("Expo");
+  const key = "pmode:" + proj.name;
+  let mode = store.get(key, gradleOnly ? "android" : "web");
+  const holder = h("div", { style: "display:flex;flex-direction:column;min-height:0" });
+  const seg = h("div", { class: "tabs", style: "padding:10px 14px 0" });
+  const set = (m) => { mode = m; store.set(key, m); stopPolling(); draw(); };
+  const draw = () => {
+    seg.replaceChildren(...[["web", "Web"], ["android", "Android"]].map(([k, t]) => h("button", { class: "tab" + (k === mode ? " on" : ""), onclick: () => set(k) }, t)));
+    holder.replaceChildren(h("div", { class: "hint", style: "padding:20px" }, "Loading…"));
+    if (mode === "web") { holder.replaceChildren(previewPane(proj, () => set("android"))); return; }
+    androidPane(proj).then((el) => holder.replaceChildren(el)).catch((e) => holder.replaceChildren(h("p", { class: "err pad" }, e.message)));
+  };
+  draw();
+  return h("div", {}, seg, holder);
+}
+
+// ---------- Preview > Android: emulator, build, dev client, live mirror ----------
+async function androidPane(proj) {
   const base = `/projects/${proj.name}/android`;
-  const info = await api(base + "/status");
-  if (!info.sdk || !info.adb) {
-    main.append(topbar(proj, "Emulator"), h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "Android SDK not found"),
-      h("p", { class: "hint" }, "Install Android Studio, open the SDK Manager and install “Android SDK Platform-Tools” and “Android Emulator”. Create a virtual device in Device Manager. Then reload this page. You can also set ANDROID_HOME before starting the workbench."))));
-    return;
+  let info = await api(base + "/status");
+  if (!info.sdk || !info.adb || !info.emulator) {
+    return h("div", { class: "pad" }, h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" }, h("b", {}, "Android SDK not found"),
+      h("p", { class: "hint" }, "Install Android Studio, open the SDK Manager and install “Android SDK Platform-Tools” and “Android Emulator”, then create a virtual device in Device Manager. Reload this page afterwards. You can also set ANDROID_HOME before starting the workbench.")));
   }
-  let serial = info.devices.find((d) => d.state === "device")?.serial || "";
-  const screen = h("img", { alt: "Device screen", style: "max-width:300px;width:100%;border:8px solid var(--line);border-radius:30px;background:#000;cursor:crosshair;display:none" });
-  const empty = h("div", { class: "card hint", style: "width:300px;height:560px;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px" }, "No device running. Boot one on the left.");
-  const buildLog = h("div", { class: "console" }, "Build output appears here."), logBox = h("div", { class: "console", style: "min-height:300px;max-height:420px" });
-  const crash = h("div", {});
-  const logLines = []; let level = "all", filt = "";
-  const devSel = h("select", {}, info.devices.length ? info.devices.map((d) => h("option", { value: d.serial }, `${d.serial} (${d.state})`)) : h("option", { value: "" }, "none running"));
-  devSel.onchange = () => { serial = devSel.value; restart(); };
+  const expo = info.kind === "expo";
+  let serial = store.get("serial:" + proj.name, "");
+  let size = null, busy = false;
+  const root = h("section", { class: "prevcol" });
+  const q = (path) => `/api${base}/${path}${path.includes("?") ? "&" : "?"}app=${enc(ui.app)}`;
+  const steps = { boot: ["Emulator booted", "idle", ""], install: ["App installed", "idle", ""], dev: ["Dev server running", "idle", ""], open: ["App open", "idle", ""] };
+  if (!expo) { delete steps.dev; steps.open[0] = "App launched"; }
+  const checklist = h("div", { class: "row", style: "flex-wrap:wrap;gap:6px" });
+  const drawSteps = () => checklist.replaceChildren(...Object.values(steps).map(([t, s, m]) => h("span", { class: "mono", title: m, style: `font-size:11px;padding:3px 8px;border:1px solid var(--line);border-radius:12px;color:${s === "ok" ? "var(--green,#4c4)" : s === "err" ? "var(--red)" : s === "busy" ? "var(--amber)" : "var(--mute)"}` }, (s === "ok" ? "✓ " : s === "err" ? "✗ " : s === "busy" ? "… " : "○ ") + t + (m && s !== "ok" ? " · " + m : ""))));
+  const setStep = (k, s, m = "") => { if (steps[k]) { steps[k][1] = s; steps[k][2] = m; drawSteps(); } };
+  const errBox = h("div", { class: "card", style: "display:none;border-color:var(--red)" });
+  const showErr = (msg, claude, extra = []) => { errBox.style.display = ""; errBox.replaceChildren(h("p", { class: "err" }, msg), h("div", { class: "row" }, claude && h("button", { class: "go", onclick: () => { draft(proj.name, claude); toast("Added to the chat box."); } }, "✦ fix with Claude"), ...extra)); };
+  const clearErr = () => { errBox.style.display = "none"; errBox.replaceChildren(); };
+
+  // device controls
   const avdSel = h("select", {}, info.avds.length ? info.avds.map((a) => h("option", {}, a)) : h("option", { value: "" }, "no virtual devices"));
-  const isErr = (l) => /\sE[\/ ]|FATAL|Exception/.test(l), isWarn = (l) => /\sW[\/ ]/.test(l);
+  const savedAvd = store.get("avd:" + proj.name, ""); if (info.avds.includes(savedAvd)) avdSel.value = savedAvd;
+  avdSel.onchange = () => store.set("avd:" + proj.name, avdSel.value);
+  const winSel = h("select", { title: "Show the real emulator window as well, or run it only inside Workbench" }, h("option", { value: "window" }, "show emulator window"), h("option", { value: "inside" }, "inside Workbench only"));
+  winSel.value = store.get("emuwin", "window"); winSel.onchange = () => store.set("emuwin", winSel.value);
+  const devLine = h("span", { class: "hint mono" });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const alive = () => root.isConnected;
+  const refresh = async () => { info = await api(base + "/status?serial=" + encodeURIComponent(serial)); };
+  const pickDevice = () => {
+    const ok = info.devices.filter((d) => d.state === "device");
+    if (!ok.some((d) => d.serial === serial)) serial = (ok.find((d) => d.booted) || ok[0])?.serial || "";
+    store.set("serial:" + proj.name, serial);
+    const off = info.devices.filter((d) => d.state !== "device");
+    devLine.textContent = serial ? `device ${serial}${ok.find((d) => d.serial === serial)?.avd ? " (" + ok.find((d) => d.serial === serial).avd + ")" : ""}` : "no device running";
+    if (off.length && !serial) devLine.textContent += ` · ${off.map((d) => d.serial + " " + d.state).join(", ")} ignored`;
+  };
+  const bootDevice = async () => {
+    await refresh(); pickDevice();
+    if (serial && info.devices.find((d) => d.serial === serial)?.booted) { setStep("boot", "ok"); return true; }
+    if (!serial) {
+      if (!avdSel.value) { setStep("boot", "err", "no virtual device"); showErr("No Android virtual device exists yet. In Android Studio open Device Manager > Create Device, pick a phone and a system image, then reload this page.", null, [h("a", { class: "btn", target: "_blank", rel: "noopener", href: "https://developer.android.com/studio/run/managing-avds" }, "how to create one")]); return false; }
+      setStep("boot", "busy", "starting " + avdSel.value);
+      await api(base + "/boot", { method: "POST", body: { avd: avdSel.value, window: winSel.value === "window" } });
+    }
+    setStep("boot", "busy", "waiting for Android to finish starting");
+    for (let i = 0; i < 90 && alive(); i++) {
+      await sleep(2000); await refresh(); pickDevice();
+      if (serial && info.devices.find((d) => d.serial === serial)?.booted) { setStep("boot", "ok"); startMirror(); return true; }
+    }
+    setStep("boot", "err", "timed out");
+    showErr("The emulator did not finish starting in 3 minutes. It may be stuck or offline.", null, [h("button", { onclick: guard(reconnect) }, "reset adb connection")]);
+    return false;
+  };
+  const reconnect = async () => { await api(base + "/reconnect", { method: "POST", body: {} }); toast("adb restarted"); await refresh(); pickDevice(); clearErr(); };
+
+  // build log
+  const bar = h("progress", { max: 100, value: 0, style: "width:100%;display:none" });
+  const buildLog = h("div", { class: "console", style: "display:none;max-height:180px" });
+  const buildHead = h("div", { class: "hint mono" });
+  const cancelBtn = h("button", { class: "danger", style: "display:none", onclick: guard(async () => { await api(base + "/cancelbuild", { method: "POST", body: {} }); }) }, "cancel build");
+  const runExpoBuild = async () => {
+    setStep("install", "busy", "building (this can take 10-30 minutes the first time)");
+    buildLog.style.display = ""; bar.style.display = ""; cancelBtn.style.display = "";
+    await api(base + "/buildjob", { method: "POST", body: { serial } });
+    let st;
+    for (let i = 0; i < 900 && alive(); i++) { // up to ~30 minutes
+      await sleep(2000);
+      st = await api(base + "/buildjob");
+      buildLog.textContent = st.log.join("\n"); buildLog.scrollTop = buildLog.scrollHeight;
+      if (st.progress != null) bar.value = st.progress; else bar.removeAttribute("value");
+      buildHead.textContent = `${Math.floor(st.seconds / 60)}m ${st.seconds % 60}s${st.progress != null ? " · " + st.progress + "%" : ""} · ${st.status}`;
+      if (st.status !== "running") break;
+    }
+    cancelBtn.style.display = "none"; bar.style.display = "none";
+    if (!st || st.status === "running") return false;
+    if (st.status === "cancelled") { setStep("install", "err", "cancelled"); return false; }
+    if (st.status !== "done") {
+      setStep("install", "err", "Gradle build failed");
+      const tail = st.log.slice(-40).join("\n");
+      showErr("The native Android build failed. Last lines: " + (st.errors.slice(-3).join(" | ").slice(0, 400) || st.log.slice(-3).join(" | ")), `The Android build (npx expo run:android) failed. Find the cause and fix it (explain first).\n\n${tail}`);
+      return false;
+    }
+    return true;
+  };
+  const runGradleBuild = async () => {
+    setStep("install", "busy", "Gradle build"); buildLog.style.display = ""; buildLog.textContent = "";
+    await sse(q("build"), { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, (e) => { if (e.error) buildLog.textContent += e.error + "\n"; if (e.line != null) { buildLog.textContent += e.line + "\n"; buildLog.scrollTop = buildLog.scrollHeight; } if (e.done) buildLog.textContent += e.code === 0 ? "\n✓ build and install finished\n" : `\n✗ build failed (exit ${e.code})\n`; });
+    if (buildLog.textContent.includes("✓")) return true;
+    setStep("install", "err", "Gradle build failed");
+    showErr("The Gradle build failed. See the log above.", `The Gradle build failed. Fix the cause.\n\n${buildLog.textContent.split("\n").slice(-40).join("\n")}`);
+    return false;
+  };
+  const metro = async () => {
+    setStep("dev", "busy", "starting Metro");
+    let s = await api(`/projects/${proj.name}/preview/start`, { method: "POST", body: { mode: "devclient" } });
+    for (let i = 0; i < 60 && alive() && !(s.running && s.url) && !s.error; i++) { await sleep(1500); s = await api(`/projects/${proj.name}/preview`); }
+    if (s.error || !s.running) { setStep("dev", "err", "Metro stopped"); showErr(s.error || "Metro did not start.", `Metro (npx expo start --dev-client) did not start. Fix it.\n\n${s.log.slice(-25).join("\n")}`); return null; }
+    setStep("dev", "ok", s.url);
+    return Number(new URL(s.url).port) || 8081;
+  };
+  const openApp = async (port) => {
+    setStep("open", "busy");
+    const r = await api(base + "/opendev", { method: "POST", body: { serial, port } });
+    if (!r.ok) { setStep("open", "err", "could not open"); showErr("Could not open the app on the device: " + r.output, null); return false; }
+    setStep("open", "ok"); return true;
+  };
+  const run = async (forceBuild) => {
+    if (busy) return; busy = true; runBtn.disabled = true; clearErr();
+    try {
+      if (!(await bootDevice())) return;
+      await refresh();
+      if (expo) {
+        if (!info.appId) { setStep("install", "err", "no package"); showErr("Could not find the Android package name. Add expo.android.package to app.json, or run the native build once."); return; }
+        const installed = !forceBuild && info.installed;
+        if (installed) setStep("install", "ok", "already installed");
+        else {
+          if (!info.expo.hasAndroidDir && !info.expo.package) { setStep("install", "err", "no android package"); showErr("app.json needs expo.android.package before the native app can be built."); return; }
+          if (!(await runExpoBuild())) return;
+          setStep("install", "ok");
+        }
+        const port = await metro(); if (!port) return;
+        await openApp(port);
+      } else {
+        if (!info.gradle) { setStep("install", "err", "no gradlew"); showErr("No gradlew yet. Ask Claude in chat to scaffold the Android project first."); return; }
+        if (!(await runGradleBuild())) return;
+        setStep("install", "ok"); setStep("open", "busy");
+        await api(base + "/input", { method: "POST", body: { serial, action: "home" } }).catch(() => {});
+        const r = await api(base + "/launch", { method: "POST", body: { serial } });
+        setStep("open", r.ok ? "ok" : "err", r.ok ? "" : "launch failed");
+      }
+    } catch (e) {
+      const m = e.message || String(e);
+      setStep("boot", steps.boot[1] === "ok" ? "ok" : "err", /offline|no devices|device not found|closed/i.test(m) ? "device offline" : "");
+      showErr(/offline|no devices|not found/i.test(m) ? "The device went offline. Restarting the adb connection usually fixes it." : m, null, [h("button", { onclick: guard(reconnect) }, "reset adb connection")]);
+    } finally { busy = false; runBtn.disabled = false; setTimeout(shot, 800); }
+  };
+  const runBtn = h("button", { class: "go", onclick: () => run(false) }, expo ? "▶ run on emulator" : "▶ build, install and run");
+  const rebuildBtn = expo ? h("button", { title: "Run the native Gradle build again", onclick: () => run(true) }, "rebuild") : null;
+
+  // screen mirror
+  const screen = h("img", { alt: "Device screen", draggable: false, style: "max-width:300px;width:100%;outline:8px solid var(--line);border-radius:26px;background:#000;cursor:crosshair;display:none;user-select:none" });
+  const empty = h("div", { class: "card hint", style: "width:280px;height:420px;display:flex;align-items:center;justify-content:center;text-align:center;padding:16px" }, "No device running. Press “run on emulator” or Boot.");
+  let shotBusy = false, mirrorOn = false;
+  const shot = () => new Promise((resolve) => {
+    if (!serial || shotBusy || !alive()) return resolve();
+    shotBusy = true;
+    screen.onload = () => { shotBusy = false; screen.style.display = "block"; empty.style.display = "none"; resolve(); };
+    screen.onerror = () => { shotBusy = false; screen.style.display = "none"; empty.style.display = ""; resolve(); };
+    screen.src = `/api${base}/screenshot?serial=${encodeURIComponent(serial)}&app=${enc(ui.app)}&t=${Date.now()}`;
+  });
+  const startMirror = () => {
+    if (mirrorOn) return; mirrorOn = true;
+    (async () => { while (alive()) { if (!document.hidden && serial) await shot(); await sleep(document.hidden ? 1000 : 350); } })();
+  };
+  const call = (body) => api(`${base}/input`, { method: "POST", body: { serial, ...body } });
+  const pt = (ev) => { const r = screen.getBoundingClientRect(); return [((ev.clientX - r.left) / r.width) * size.w, ((ev.clientY - r.top) / r.height) * size.h]; };
+  let down = null;
+  screen.addEventListener("mousedown", guard(async (ev) => { ev.preventDefault(); if (!size) size = await api(`${base}/size?serial=${encodeURIComponent(serial)}`); if (!size?.w) return; down = { p: pt(ev), t: Date.now(), cx: ev.clientX, cy: ev.clientY }; }));
+  screen.addEventListener("mouseup", guard(async (ev) => {
+    if (!down || !size?.w) return; const d = down; down = null;
+    const moved = Math.hypot(ev.clientX - d.cx, ev.clientY - d.cy) > 8, [x, y] = pt(ev);
+    await call(moved ? { action: "swipe", x: d.p[0], y: d.p[1], x2: x, y2: y, ms: Math.min(800, Date.now() - d.t) } : { action: "tap", x: d.p[0], y: d.p[1] });
+    setTimeout(shot, 250);
+  }));
+  const press = (action) => guard(async () => { await call({ action }); if (action === "rotate") size = null; setTimeout(shot, 400); });
+  const txt = h("input", { placeholder: "type text into the focused field", class: "grow", onkeydown: (e) => { if (e.key === "Enter") sendTxt(); } });
+  const sendTxt = guard(async () => { if (!txt.value) return; await call({ action: "text", text: txt.value }); txt.value = ""; setTimeout(shot, 300); });
+
+  // logcat
+  const logLines = [], logBox = h("div", { class: "console", style: "max-height:260px" }), crash = h("div", {});
+  let appOnly = true, logCtl = null;
+  const isErr = (l) => /\sE[\/ ]|FATAL|Exception/.test(l);
+  const mine = (l) => !appOnly || /ReactNative|AndroidRuntime|FATAL|DEBUG|libc|ExpoModules/.test(l) || (info.appId && l.includes(info.appId));
   const drawLog = () => {
-    const ls = logLines.filter((l) => (level === "all" || (level === "warn" ? isErr(l) || isWarn(l) : isErr(l))) && (!filt || l.toLowerCase().includes(filt)));
-    logBox.replaceChildren(...ls.slice(-300).map((l) => h("div", { style: "color:" + (isErr(l) ? "var(--red)" : isWarn(l) ? "var(--amber)" : "var(--mute)") }, l)));
+    if (!alive()) return;
+    const ls = logLines.filter(mine).slice(-250);
+    logBox.replaceChildren(...ls.map((l) => h("div", { style: "color:" + (isErr(l) ? "var(--red)" : "var(--mute)") }, l)));
     logBox.scrollTop = logBox.scrollHeight;
-    const errs = logLines.filter(isErr);
-    crash.replaceChildren(...(errs.length ? [h("div", { class: "card row", style: "border-color:var(--blue)" }, h("div", { class: "grow" }, `${errs.length} error line${errs.length > 1 ? "s" : ""} in the log. Claude can read them and propose a fix.`),
+    const errs = ls.filter(isErr);
+    crash.replaceChildren(...(errs.length ? [h("div", { class: "card row", style: "border-color:var(--blue)" }, h("div", { class: "grow" }, `${errs.length} error line${errs.length > 1 ? "s" : ""} in the log.`),
       h("button", { class: "go", onclick: () => draft(proj.name, `My Android app crashed or logged errors. Find the cause in the code and propose a fix (explain first).\n\nLogcat errors:\n${errs.slice(-25).join("\n")}`) }, "✦ fix with Claude"))] : []));
   };
-  let shotTimer = null, logCtl = null;
-  const shot = () => { if (!serial) return; screen.onload = () => { screen.style.display = "block"; empty.style.display = "none"; }; screen.src = `/api${base}/screenshot?serial=${encodeURIComponent(serial)}&app=${enc(ui.app)}&t=${Date.now()}`; };
-  const restart = () => {
-    clearInterval(shotTimer); logCtl?.abort(); logLines.length = 0;
-    if (!serial) return;
-    shot(); shotTimer = setInterval(shot, 1500); intervals.push(shotTimer);
+  const logs = h("details", {}, h("summary", { class: "lbl", style: "cursor:pointer" }, "Logcat (app only)"),
+    h("label", { class: "hint row" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { appOnly = e.target.checked; drawLog(); } }), "only lines about this app, React Native and crashes"), logBox, crash);
+  const startLog = () => {
+    if (logCtl || !serial) return;
     logCtl = ownController();
-    sse(`/api${base}/logcat?serial=${encodeURIComponent(serial)}&app=${enc(ui.app)}`, {}, (e) => { if (e.line != null) { logLines.push(e.line); if (logLines.length > 2000) logLines.shift(); } }, logCtl.signal).catch(() => {});
-    const t = setInterval(drawLog, 1200); intervals.push(t);
+    sse(`/api${base}/logcat?serial=${encodeURIComponent(serial)}&app=${enc(ui.app)}`, {}, (e) => { if (e.line != null) { logLines.push(e.line); if (logLines.length > 2000) logLines.shift(); } }, logCtl.signal).catch(() => {}).finally(() => { logCtl = null; });
   };
-  screen.addEventListener("click", guard(async (ev) => {
-    const size = await api(`${base}/size?serial=${encodeURIComponent(serial)}`); if (!size.w) return;
-    const r = screen.getBoundingClientRect();
-    const inset = 8; // border
-    await api(`${base}/input`, { method: "POST", body: { serial, action: "tap", x: ((ev.clientX - r.left - inset) / (r.width - 2 * inset)) * size.w, y: ((ev.clientY - r.top - inset) / (r.height - 2 * inset)) * size.h } });
-    setTimeout(shot, 300);
-  }));
-  const press = (action) => guard(async () => { await api(`${base}/input`, { method: "POST", body: { serial, action } }); setTimeout(shot, 400); });
-  const buildBtn = h("button", { class: "go", style: "text-align:left", onclick: guard(async () => {
-    buildLog.textContent = "";
-    await sse(`/api${base}/build?app=${enc(ui.app)}`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }, (e) => { if (e.error) buildLog.textContent += e.error + "\n"; if (e.line != null) { buildLog.textContent += e.line + "\n"; buildLog.scrollTop = buildLog.scrollHeight; } if (e.done) buildLog.textContent += e.code === 0 ? "\n✓ build and install finished\n" : `\n✗ build failed (exit ${e.code})\n`; });
-    if (buildLog.textContent.includes("✓")) { await api(`${base}/input`, { method: "POST", body: { serial, action: "home" } }).catch(() => {}); await api(`${base}/launch`, { method: "POST", body: { serial } }).catch(() => {}); setTimeout(shot, 1500); }
-    else if (buildLog.textContent.includes("✗")) crash.replaceChildren(h("div", { class: "card row", style: "border-color:var(--blue)" }, h("div", { class: "grow" }, "The build failed."), h("button", { class: "go", onclick: () => draft(proj.name, `The Gradle build failed. Fix the cause.\n\n${buildLog.textContent.split("\n").slice(-40).join("\n")}`) }, "✦ fix with Claude")));
-  }) }, "▶ build, install and run");
-  const lvl = h("div", { class: "tabs" });
-  const drawLvl = () => lvl.replaceChildren(...["all", "warn", "error"].map((k) => h("button", { class: "tab" + (k === level ? " on" : ""), onclick: () => { level = k; drawLvl(); drawLog(); } }, k)));
+  const t = setInterval(() => { if (!alive()) return clearInterval(t); if (logs.open && !document.hidden) { startLog(); drawLog(); } }, 1500); intervals.push(t);
 
-  main.append(topbar(proj, "Emulator"), h("div", { class: "pad" }, h("div", { class: "split", style: "align-items:flex-start" },
-    h("section", { style: "flex:0 1 270px;display:flex;flex-direction:column;gap:10px" }, h("div", { class: "lbl", style: "margin:0" }, "Device"), devSel,
-      h("div", { class: "lbl", style: "margin:0" }, "Start a virtual device"), avdSel,
-      h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { if (!avdSel.value) return toast("Create a virtual device in Android Studio first."); await api(base + "/boot", { method: "POST", body: { avd: avdSel.value } }); toast("Booting… this takes a minute. Reload when it appears."); }) }, "boot"),
-        h("button", { onclick: guard(async () => { await api(base + "/stop", { method: "POST", body: { serial } }); toast("Stopping"); }) }, "stop")),
-      h("div", { class: "lbl" }, "Build"), info.gradle ? buildBtn : h("div", { class: "card hint" }, "No gradlew yet. Ask Claude in chat to scaffold the Android project first."),
-      h("div", { class: "hint mono" }, info.appId ? "app id " + info.appId : "app id not found"), buildLog, h("div", { class: "hint mono" }, "SDK " + info.sdk)),
-    h("section", { style: "flex:0 1 330px;display:flex;flex-direction:column;align-items:center;gap:10px" },
-      h("div", { class: "row", style: "justify-content:center" }, [["back", "back"], ["home", "home"], ["recents", "recents"], ["rotate", "rotate"]].map(([a, t]) => h("button", { onclick: press(a) }, t)), h("button", { onclick: shot }, "refresh")),
-      empty, screen, h("div", { class: "hint mono" }, serial ? `mirroring ${serial} · click the screen to tap` : "")),
-    h("section", { style: "flex:1.3 1 340px;min-width:0;display:flex;flex-direction:column;gap:10px" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Logcat"), h("div", { style: "margin-left:auto" }, lvl)),
-      h("input", { placeholder: "filter text, e.g. BleManager", oninput: (e) => { filt = e.target.value.toLowerCase(); drawLog(); } }), logBox, crash))));
-  drawLvl(); restart();
+  root.append(
+    h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, expo ? "Android emulator · Expo dev client" : "Android emulator"), h("span", { style: "margin-left:auto" }, devLine)),
+    checklist,
+    h("div", { class: "row" }, avdSel, winSel),
+    h("div", { class: "row" }, runBtn, rebuildBtn,
+      h("button", { onclick: guard(async () => { if (!avdSel.value) return toast("Create a virtual device in Android Studio first."); await bootDevice(); }) }, "boot"),
+      h("button", { onclick: guard(async () => { await api(base + "/stop", { method: "POST", body: { serial } }); setStep("boot", "idle"); toast("Stopping"); }) }, "stop"),
+      expo && h("button", { onclick: guard(async () => { await api(`/projects/${proj.name}/preview/stop`, { method: "POST", body: {} }); setStep("dev", "idle"); }) }, "stop Metro"),
+      h("button", { onclick: guard(reconnect), title: "adb kill-server, then start it again" }, "reconnect")),
+    errBox, h("div", { class: "row" }, buildHead, cancelBtn), bar, buildLog,
+    h("div", { style: "display:flex;flex-direction:column;align-items:center;gap:8px" },
+      h("div", { class: "row", style: "justify-content:center" }, [["back", "back"], ["home", "home"], ["recents", "recents"], ["rotate", "rotate"]].map(([a, tx]) => h("button", { onclick: press(a) }, tx))),
+      empty, screen, h("div", { class: "hint mono" }, "click to tap · drag to swipe")),
+    h("div", { class: "row" }, txt, h("button", { onclick: sendTxt }, "type"), h("button", { onclick: press("enter") }, "enter")),
+    logs, h("div", { class: "hint mono" }, "SDK " + info.sdk + (info.appId ? " · " + info.appId : "")));
+  drawSteps(); pickDevice();
+  const cur = info.devices.find((d) => d.serial === serial);
+  setTimeout(() => { if (cur?.booted) { setStep("boot", "ok"); if (info.installed != null) setStep("install", info.installed ? "ok" : "idle", info.installed ? "" : "not installed yet"); startMirror(); }
+    else if (info.managedAvd) bootDevice().catch(() => {}); }, 50);
+  return root;
 }
 
 // ---------- settings ----------

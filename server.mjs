@@ -678,15 +678,19 @@ async function previewStatus(project, app = "") {
   const diag = failed ? diagnosePreview(p) : null;
   return { plan, running: running || plan.kind === "static", url, expo: p?.expo || null, log: p ? p.log.slice(-60) : [], error: diag?.error || null, fix: diag?.fix || null };
 }
-async function previewStart(project, app = "", { fix } = {}) {
+async function previewStart(project, app = "", { fix, mode } = {}) {
   const dir = await scopedDir(project, app);
   const key = pkey(project, app);
   const stack = await detectStack(dir);
   const plan = await previewPlan(dir, stack);
+  if (mode === "devclient") { if (plan.kind !== "expo") throw httpError(400, "Not an Expo project."); plan.command = "npx expo start --dev-client --port 8081"; }
   if (plan.kind === "static") return previewStatus(project, app);
   if (!plan.command) throw httpError(400, plan.kind === "android" ? "Android projects run from the Emulator screen, not the web preview." : "Nothing to run for this project.");
   const old = previews.get(key);
-  if (old && alive(old.child)) return previewStatus(project, app);
+  if (old && alive(old.child)) {
+    if (old.command && old.command !== plan.command) { old.stopped = true; killTree(old.child); await new Promise((r) => setTimeout(r, 1500)); } // switch web -> dev-client Metro
+    else return previewStatus(project, app);
+  }
   if (fix) {
     const cmd = old && diagnosePreview(old).fix;
     if (!cmd) throw httpError(400, "No automatic fix available.");
@@ -845,14 +849,19 @@ async function diagramRoutes(req, res, m, project, type, app) {
 async function androidRoutes(req, res, m, project, action, app) {
   const dir = await scopedDir(project, app);
   const serial = new URL(req.url, "http://x").searchParams.get("serial") || "";
-  if (m === "GET" && action === "status") return json(res, 200, await droid.status(dir));
+  if (m === "GET" && action === "status") return json(res, 200, await droid.status(dir, serial));
+  if (m === "GET" && action === "buildjob") return json(res, 200, droid.jobState(dir));
   if (m === "GET" && action === "screenshot") { const png = await droid.screenshot(serial); res.writeHead(200, { "content-type": "image/png", "cache-control": "no-store" }); return res.end(png); }
   if (m === "GET" && action === "size") return json(res, 200, await droid.screenSize(serial) || {});
   if (m === "GET" && action === "logcat") return droid.logcat(res, serial);
   if (m === "POST" && action === "build") return droid.build(res, dir, serial);
   if (m === "POST") {
     const body = await readBody(req);
-    if (action === "boot") return json(res, 200, droid.boot(body.avd));
+    if (action === "boot") return json(res, 200, await droid.bootEmulator(body.avd, { window: body.window !== false }));
+    if (action === "reconnect") return json(res, 200, await droid.reconnect());
+    if (action === "buildjob") { await droid.cleanOffline(); return json(res, 200, droid.buildJob(dir, body.serial)); }
+    if (action === "cancelbuild") return json(res, 200, droid.cancelJob(dir));
+    if (action === "opendev") return json(res, 200, await droid.openDevClient(body.serial, dir, body.port));
     if (action === "stop") return json(res, 200, { ok: await droid.stop(body.serial) });
     if (action === "input") { await droid.input(body.serial, body); return json(res, 200, { ok: true }); }
     if (action === "launch") { const r = await droid.launch(body.serial, dir); return json(res, 200, { ok: r.code === 0, output: r.out.trim() }); }
