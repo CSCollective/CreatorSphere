@@ -457,10 +457,12 @@ async function viewCode(main, proj) {
   const title = h("div", { class: "hint mono" }, "Select a file.");
   const viewer = h("pre", { class: "codeview" }, "");
   const askBtn = h("button", { class: "ai sm", style: "display:none" }, "✦ ask Claude about this file");
+  const pubBtn = h("button", { class: "sm", style: "display:none" }, "publish to CreatorSphere");
   let current = "";
+  pubBtn.onclick = () => openPublish(proj, ui.app, current);
   askBtn.onclick = () => draft(proj.name, `Explain what ${current} does and how it fits into the project. Do not modify files.`);
   const open = guard(async (rel) => {
-    current = rel; title.textContent = rel; viewer.textContent = "Loading…"; askBtn.style.display = "";
+    current = rel; title.textContent = rel; viewer.textContent = "Loading…"; askBtn.style.display = ""; pubBtn.style.display = /\.html?$/i.test(rel) ? "" : "none";
     const f = await api(`/projects/${enc(proj.name)}/files/read?${q(rel)}`);
     viewer.textContent = f.tooLarge ? `File is too large to show (${f.size} bytes).` : f.binary ? "Binary file (no preview)." : f.content;
   });
@@ -480,7 +482,7 @@ async function viewCode(main, proj) {
   };
   await load("", tree);
   main.append(h("div", { class: "pad codepad" }, h("div", { class: "hint" }, "Read-only. Hidden files, node_modules and anything that looks like a secret are never shown."),
-    h("div", { class: "codewrap" }, tree, h("div", { class: "codemain" }, h("div", { class: "row" }, title, h("span", { style: "margin-left:auto" }), askBtn), viewer))));
+    h("div", { class: "codewrap" }, tree, h("div", { class: "codemain" }, h("div", { class: "row" }, title, h("span", { style: "margin-left:auto" }), pubBtn, askBtn), viewer))));
 }
 
 const draft = (project, text) => {
@@ -654,6 +656,96 @@ function startPolling(fn) { if (pollId) clearInterval(pollId); pollId = setInter
 function stopPolling() { if (pollId) clearInterval(pollId); pollId = null; while (intervals.length) clearInterval(intervals.pop()); abortStreams(); }
 
 // ---------- design ----------
+// ---------- publish to CreatorSphere (demo, listing page or project page) ----------
+async function openPublish(proj, app, file) {
+  const close = () => dlg.close();
+  const dlg = h("dialog", { style: "min-width:min(520px,92vw)" }, h("h2", {}, "Publish to CreatorSphere"));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+  const s = await api("/creatorsphere").catch(() => ({ connected: false }));
+  if (!s.connected) {
+    dlg.append(h("p", {}, "Connect CreatorSphere in Settings first. ", h("a", { href: "#/settings", onclick: close }, "Open Settings")),
+      h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { type: "button", onclick: close }, "Close")));
+    return;
+  }
+  const out = h("div", {});
+  const body = h("div", { style: "display:flex;flex-direction:column;gap:12px;margin-top:12px" }, h("p", { class: "hint" }, "Loading…"));
+  dlg.append(body, h("div", { class: "row", style: "justify-content:flex-end;margin-top:12px" }, h("button", { type: "button", onclick: close }, "Close")));
+  let designs = [], items;
+  try { [designs, items] = await Promise.all([api(`/projects/${enc(proj.name)}/designs`).catch(() => []), api("/creatorsphere/items")]); }
+  catch (e) { body.replaceChildren(h("p", { class: "err" }, e.message)); return; }
+
+  const sources = [{ app, file }];
+  for (const d of designs) if (!(app === "" && file === "design/" + d.file)) sources.push({ app: "", file: "design/" + d.file });
+  const srcOpt = (x, i) => h("option", { value: i }, (x.app ? x.app + "/" : "") + x.file);
+  const artOpt = h("option", { value: "artifact" }, "Claude Design artifact URL");
+  const src = h("select", {}, sources.map(srcOpt), artOpt);
+  const importSlot = h("div", { style: "display:none;flex-direction:column;gap:8px" });
+  {
+    const url = h("input", { placeholder: "https://claude.ai/…" });
+    const msg = h("div", {});
+    const pickArea = h("div", {});
+    const btn = h("button", { type: "button" }, "import");
+    const run = async (board) => {
+      btn.disabled = true; pickArea.replaceChildren(); msg.replaceChildren(h("p", { class: "hint" }, "Importing with Claude… this can take a minute."));
+      try {
+        const r = await api("/creatorsphere/import", { method: "POST", body: { project: proj.name, url: url.value.trim(), board } });
+        if (r.boards) {
+          const sel = h("select", {}, r.boards.map((b) => h("option", { value: b.file }, b.title)));
+          msg.replaceChildren();
+          pickArea.replaceChildren(h("label", {}, "Which board?", sel), h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { type: "button", onclick: () => run(sel.value) }, "import this board")));
+          return;
+        }
+        sources.push({ app: "", file: r.file });
+        artOpt.before(srcOpt(sources.at(-1), sources.length - 1));
+        src.value = String(sources.length - 1); title.value = base(r.file); src.onchange();
+        msg.replaceChildren(h("p", { class: "ok" }, `Imported to ${r.file}.`));
+      } catch (e) { msg.replaceChildren(h("p", { class: "err" }, e.message)); }
+      finally { btn.disabled = false; }
+    };
+    btn.onclick = () => run();
+    importSlot.append(url, h("p", { class: "hint" }, "This uses about $0.25–0.50 of Claude usage."), h("div", { class: "row", style: "justify-content:flex-end" }, btn), pickArea, msg);
+  }
+  src.onchange = () => { importSlot.style.display = src.value === "artifact" ? "flex" : "none"; go.disabled = src.value === "artifact"; };
+
+  const opt = (v, t) => h("option", { value: v }, t);
+  const target = h("select", {}, items.demos ? opt("new", "New demo") : h("option", { value: "", disabled: true }, "Demos aren't available yet"),
+    items.demos?.length > 0 && h("optgroup", { label: "Demos" }, items.demos.map((d) => opt("demo:" + d.id, d.title))),
+    items.products?.length > 0 && h("optgroup", { label: "Listing pages" }, items.products.map((p) => opt("product:" + p.id, p.name))),
+    items.projects?.length > 0 && h("optgroup", { label: "Project pages" }, items.projects.map((p) => opt("project:" + p.id, p.title))));
+  const base = (f) => f.split("/").pop().replace(/\.html?$/i, "").replace(/[-_]+/g, " ");
+  const title = h("input", { maxlength: 80, value: base(file) });
+  const emails = h("textarea", { rows: 3, placeholder: "client@example.com" });
+  const titleRow = h("label", {}, "Title", title);
+  const emailRow = h("label", {}, "Share with (emails, one per line or comma-separated)", emails);
+  const sync = () => { const v = target.value; titleRow.style.display = v === "new" ? "" : "none"; emailRow.style.display = v === "new" || v.startsWith("demo:") ? "" : "none"; };
+  if (!target.value) target.value = target.querySelector("option:not([disabled])")?.value || "";
+  target.onchange = sync; sync();
+
+  const go = h("button", { class: "go", type: "button" }, "publish");
+  go.onclick = async () => {
+    const x = sources[Number(src.value)];
+    const [kind, id] = target.value === "new" ? ["demo", null] : target.value.split(/:(.*)/s);
+    const t = { kind, id };
+    if (kind === "demo") { t.emails = emails.value.split(/[\n,]/).map((e) => e.trim()).filter(Boolean); if (!id) t.title = title.value.trim(); }
+    go.disabled = true; out.replaceChildren(h("p", { class: "hint" }, "Publishing…"));
+    try {
+      const r = await api("/creatorsphere/publish", { method: "POST", body: { project: proj.name, app: x.app, file: x.file, target: t } });
+      const warn = r.warnings.map((w) => h("p", { class: "warn" }, w));
+      out.replaceChildren(...warn, r.kind === "demo"
+        ? h("p", { class: "ok" }, "Published. Client link: ", /^http/.test(r.link) ? h("a", { href: r.link, target: "_blank", rel: "noopener" }, r.link) : r.link,
+            r.shares?.length ? ". Shared with " + r.shares.join(", ") + "." : "")
+        : h("p", { class: "ok" }, `Saved to ${r.title}. ` + (r.published ? "It's live." : "It's a draft.")));
+    } catch (e) { out.replaceChildren(h("p", { class: "err" }, e.message)); }
+    finally { go.disabled = false; }
+  };
+  body.replaceChildren(
+    h("label", {}, "Source", src), importSlot,
+    h("label", {}, "Target", target), titleRow, emailRow,
+    h("p", { class: "hint" }, "Claude artifact features (window.claude) don't work on CreatorSphere."),
+    h("div", { class: "row", style: "justify-content:flex-end" }, go), out);
+}
+
 async function viewDesign(main, proj) {
   const designs = await api(`/projects/${proj.name}/designs`);
   const brief = h("textarea", { rows: 3, placeholder: "A settings screen with a dark mode toggle, three sections, and a clean modern look" });
@@ -666,14 +758,23 @@ async function viewDesign(main, proj) {
     : h("div", { class: "card hint", style: "text-align:center;padding:40px" }, "No designs yet. Describe one above.")); };
   const list = h("div", { class: "row" });
   const drawList = (ds) => list.replaceChildren(...ds.map((d) => h("button", { class: "tab" + (d.file === current ? " on" : ""), onclick: () => { show(d.file); drawList(ds); } }, d.file)));
+  const csFor = h("select", { onchange: () => store.set("csfor:" + proj.name, csFor.value) },
+    h("option", { value: "" }, "For: general"), h("option", { value: "product" }, "For: CreatorSphere listing page"), h("option", { value: "project" }, "For: CreatorSphere project page"));
+  csFor.value = store.get("csfor:" + proj.name, "");
   const makeIt = guard(async () => {
     const text = brief.value.trim(); if (!text) return;
-    status.textContent = "Claude is designing…";
+    const kind = csFor.value;
     const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "design";
-    await streamChat(proj.name, `Design request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html (inline CSS and JS, no build step, no external scripts; Google Fonts links are fine). Make it responsive, polished and accessible, using realistic content. Create only that file and change nothing else.`,
+    let prompt = `Design request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html (inline CSS and JS, no build step, no external scripts; Google Fonts links are fine). Make it responsive, polished and accessible, using realistic content. Create only that file and change nothing else.`;
+    if (kind) {
+      const { text: contract } = await api("/creatorsphere/contract");
+      prompt = `${contract}\n\n---\nDesign request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html that follows the contract above for a CreatorSphere ${kind === "product" ? "listing" : "project"} page. Create only that file and change nothing else.`;
+    }
+    status.textContent = "Claude is designing…";
+    await streamChat(proj.name, prompt,
       { mode: "acceptEdits", session: false, app: "", onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
     const ds = await api(`/projects/${proj.name}/designs`);
-    status.textContent = ds.length ? "Done." : "Claude did not create a file. Try again.";
+    status.textContent = ds.length ? "Done." + (kind ? ` Publish it to the ${kind} from "publish to CreatorSphere".` : "") : "Claude did not create a file. Try again.";
     if (ds.length) { show(ds[0].file); drawList(ds); }
   });
   const embedIn = h("input", { placeholder: "paste a published design's embed link or <iframe> code" });
@@ -698,11 +799,13 @@ async function viewDesign(main, proj) {
   show(current); drawList(designs); drawTabs();
   main.append(topbar(proj, "Design"), h("div", { class: "pad" },
     h("div", { class: "card", style: "border-color:var(--green);display:flex;flex-direction:column;gap:10px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Ask Claude to design it"), brief,
-      h("div", { class: "row" }, h("span", { class: "hint grow" }, "Saved privately as an HTML file in the project's design folder."), h("button", { class: "go", onclick: makeIt }, "✦ design it")), status),
+      h("div", { class: "row" }, h("span", { class: "hint grow" }, "Saved privately as an HTML file in the project's design folder."), csFor, h("button", { class: "go", onclick: makeIt }, "✦ design it")), status),
     tabs, body,
     h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Use a design in the app"),
       h("p", { class: "hint" }, "Happy with one? Ask Claude to turn it into a real screen."),
-      h("button", { class: "ai", onclick: () => { draft(proj.name, `Convert design/${current || "the latest design"} into a real screen in this project using its existing stack and conventions.`); } }, "✦ convert to a screen in chat"))));
+      h("div", { class: "row" },
+        h("button", { class: "ai", onclick: () => { draft(proj.name, `Convert design/${current || "the latest design"} into a real screen in this project using its existing stack and conventions.`); } }, "✦ convert to a screen in chat"),
+        h("button", { onclick: () => (current ? openPublish(proj, "", "design/" + current) : toast("Make or pick a design first.")) }, "publish to CreatorSphere")))));
 }
 
 // ---------- git ----------
@@ -1208,11 +1311,46 @@ async function viewSettings(main) {
   main.append(topbar(null, "Settings"), h("div", { class: "pad", style: "max-width:760px" },
     h("div", {}, h("div", { class: "lbl", style: "margin:0" }, "Accounts · one each, shared by all projects"), h("p", { class: "hint" }, `Tokens are stored in: ${accs.storage}. They are never written to project files or sent anywhere except the service they belong to.`)),
     ...cards,
+    await csSettingsCard(accs.storage),
     h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "System check"),
       sys.map((s) => h("div", { class: "row mono", style: "padding:4px 0" }, h("span", { class: s.ok ? "ok" : "warn" }, s.ok ? "✓" : "!"), s.name, h("span", { class: "hint", style: "margin-left:auto" }, s.detail))),
       h("p", { class: "hint" }, "The Claude CLI must be installed and logged in with your subscription (run “claude” once in a terminal).")),
     h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Where things live"),
       h("p", { class: "hint mono" }, "Projects, config and the database audit log: ~/ClaudeWorkbench"))));
+}
+
+
+// CreatorSphere: crew picker + PIN. The PIN goes to the keychain; the login token stays in server memory.
+async function csSettingsCard(storage) {
+  const s = await api("/creatorsphere");
+  const err = h("p", { class: "err" });
+  const crew = h("select", { class: "grow" }, h("option", { value: "" }, "Loading crew…"));
+  const crewHint = h("span", { class: "hint" });
+  const pin = h("input", { type: "password", inputmode: "numeric", maxlength: 6, autocomplete: "off", placeholder: "6-digit PIN" });
+  const repo = h("input", { class: "grow", value: s.repo });
+  const site = h("input", { class: "grow", value: s.site, placeholder: "https://your-site.example" });
+  if (!s.connected) api("/creatorsphere/crew").then((list) => {
+    crew.replaceChildren(h("option", { value: "" }, "Pick your name"), ...list.map((c) => h("option", { value: c.id }, c.name)));
+    if (s.crewId) crew.value = s.crewId;
+  }).catch(() => { crew.replaceChildren(h("option", { value: "" }, "—")); crewHint.textContent = "Couldn't load the crew list."; });
+  const save = async () => {
+    err.textContent = "";
+    try {
+      const r = await api("/creatorsphere", { method: "PUT", body: { crewId: s.connected ? s.crewId : crew.value, pin: pin.value, repo: repo.value.trim(), site: site.value.trim() } });
+      toast(s.connected ? "Saved" : "Connected as " + r.crewName); await render();
+    } catch (e) { err.textContent = e.message; }
+  };
+  return h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" },
+    h("div", { class: "row" }, h("b", {}, "CreatorSphere"), h("span", { class: "mono " + (s.connected ? "ok" : "hint"), style: "margin-left:auto" }, s.connected ? "● " + s.crewName : "○ not connected")),
+    s.connected
+      ? [s.pinRejected && h("p", { class: "err" }, "CreatorSphere refused the saved PIN. Enter the new PIN below to try again."),
+          h("label", {}, "New PIN (leave blank to keep)", pin),
+          h("div", { class: "row" }, h("button", { class: "danger", onclick: guard(async () => { if (confirm("Disconnect CreatorSphere?")) { await api("/creatorsphere", { method: "DELETE" }); await render(); } }) }, "disconnect"))]
+      : [h("label", {}, "CREW", h("div", { class: "row" }, crew, crewHint)), h("label", {}, "PIN", pin)],
+    h("label", {}, "CreatorSphere folder", repo),
+    h("label", {}, "Site address (optional)", site),
+    err,
+    h("div", { class: "row" }, h("span", { class: "hint grow" }, `Your PIN is kept in ${storage}. The login token stays in memory only.`), h("button", { class: "go", onclick: save }, s.connected ? "save" : "connect")));
 }
 
 
