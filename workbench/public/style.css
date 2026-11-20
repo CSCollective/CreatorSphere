@@ -291,3 +291,46 @@ button.send{margin-left:auto;padding:5px 16px;min-height:30px;font-weight:600}
 .popitem{all:unset;box-sizing:border-box;display:flex;gap:10px;align-items:baseline;width:100%;padding:5px 8px;border-radius:6px;cursor:pointer;font-size:13px}
 .popitem.on,.popitem:hover{background:rgba(127,127,127,.18)}.popitem .pl{flex:0 0 auto;color:var(--text)}.popitem .hint{font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .helplist{display:flex;flex-direction:column;gap:4px;margin-top:8px}.helplist code{flex:0 0 130px}
+/* Hints inside form labels read as body text, not as the label (was an inline Inter style). */
+label .hint{font-weight:400;letter-spacing:0;text-transform:none;font-family:var(--font,Inter,system-ui,sans-serif)}
+
+/* ---------- CreatorSphere: the site's look (cream on black, mono labels, 2px edges, hard yellow shadows) ----------
+   After the other looks so it wins over the generic :root[data-theme] font and label rules. Layout untouched. */
+:root[data-theme=creatorsphere]{--canvas:#0b0b0a;--side:#0b0b0a;--bg:#141413;--panel:#161615;--line:#2a2a28;--edge:#f4f3ef;--hover:#1c1c1a;--text:#f4f3ef;--mute:#8a8882;
+  --accent:oklch(0.8 0.17 95);--amber:oklch(0.8 0.17 95);--onaccent:#0b0b0a;--go:#f4f3ef;--green:oklch(0.76 0.17 150);--blue:oklch(0.76 0.17 210);
+  --red:oklch(0.62 0.2 25);--redbg:oklch(0.5 0.2 25); /* darker than --red so white text on it passes AA */
+  --font:'Archivo',system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,monospace;--shadow:4px 4px 0 oklch(0.8 0.17 95)}
+:root[data-theme=creatorsphere] body{font:500 14px/1.5 var(--font)}
+:root[data-theme=creatorsphere] :is(h1,h2){font-weight:900;font-stretch:125%;text-transform:uppercase}
+:root[data-theme=creatorsphere] :is(.lbl,label,.crumb,.brand,.foot),:root[data-theme=creatorsphere] #sidebar .foot{font:700 11px/1.3 var(--mono);text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+:root[data-theme=creatorsphere] .lbl{font-weight:700}
+:root[data-theme=creatorsphere] :is(button,.btn){font:700 12px/1 var(--mono);text-transform:uppercase;letter-spacing:.06em;border:2px solid var(--line);border-radius:0}
+:root[data-theme=creatorsphere] :is(button,.btn):hover{border-color:var(--edge)}
+/* Buttons that hold content (cards, nav rows, chips, menu rows) keep body type so their layout doesn't change. */
+:root[data-theme=creatorsphere] :is(.nav,.proj-card,.hist,.tpl button,.appchip,.changes,.sg,.menupop button,.opt,.newpill){font:500 13px/1.4 var(--font);text-transform:none;letter-spacing:0}
+:root[data-theme=creatorsphere] :is(.nav,.appchip,.menupop button):not(:hover):not(.on){border-color:transparent}
+:root[data-theme=creatorsphere] .tab:not(:hover):not(.on){border-color:transparent}
+:root[data-theme=creatorsphere] :is(button.go,.btn.go){background:var(--go);color:#0b0b0a;border-color:var(--go);box-shadow:var(--shadow)}
+:root[data-theme=creatorsphere] :is(button.go,.btn.go):hover:not(:disabled){box-shadow:6px 6px 0 var(--accent)}
+@media (prefers-reduced-motion:no-preference){:root[data-theme=creatorsphere] :is(button.go,.btn.go):hover:not(:disabled){transform:translate(-2px,-2px)}}
+:root[data-theme=creatorsphere] :is(.send.stop,.composer .go.send.stop){background:var(--redbg);border-color:var(--redbg);color:#fff;box-shadow:none}
+:root[data-theme=creatorsphere] :is(input,select,textarea){border:2px solid var(--line);border-radius:0;font-family:var(--font)}
+:root[data-theme=creatorsphere] :is(input,select,textarea):focus{border-color:var(--edge);outline:none}
+:root[data-theme=creatorsphere] ::placeholder{color:var(--mute);opacity:1}
+:root[data-theme=creatorsphere] .composer textarea{border:0}
+:root[data-theme=creatorsphere] .composer:focus-within{border-color:var(--edge)}
+:root[data-theme=creatorsphere] :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root[data-theme=creatorsphere] :is(.card,.proj-card,dialog,.panel,#sidebar,#apprail){border-radius:0;border:2px solid var(--line)}
+:root[data-theme=creatorsphere] :is(dialog,.proj-card:hover){box-shadow:var(--shadow)}
+:root[data-theme=creatorsphere] .proj-card:hover{border-color:var(--edge)}
+:root[data-theme=creatorsphere] :is(.chip,.composer,.console,.codeview,.codebox,.me,.tool,.todocard,.menupop,.pop,.opt,.menu summary,#toast,.diff,.tcmd,.tout,.nav,.dot,.appchip,.sg,.newpill){border-radius:0}
+:root[data-theme=creatorsphere] :is(.composer,.menupop,.pop,.menu summary,#toast){border:2px solid var(--line)}
+:root[data-theme=creatorsphere] :is(.nav.on,.appchip.on){box-shadow:inset 3px 0 0 var(--accent)}
+:root[data-theme=creatorsphere] .tab.on{box-shadow:inset 0 -3px 0 var(--accent)}
+:root[data-theme=creatorsphere] :is(.nav.proj.on,.appchip.on) .dot{border-color:var(--accent);color:var(--accent)}
+:root[data-theme=creatorsphere] :is(pre,code,.mono,.codeview,.diff,.console,.tree,.tsum,.tpath,.turnfoot,.codehead,.tbl,.chip,.steps,.file){font-family:var(--mono)}
+:root[data-theme=creatorsphere] :is(.file:hover,.file.sel){background:var(--hover)}
+:root[data-theme=creatorsphere] .tbl td{border-bottom-color:var(--line)}
+:root[data-theme=creatorsphere] .td.completed .tbox{color:#0b0b0a}
+:root[data-theme=creatorsphere] .frame{border-color:var(--line)}
+:root[data-theme=creatorsphere] :is(button.go,.btn.go):disabled{box-shadow:none}

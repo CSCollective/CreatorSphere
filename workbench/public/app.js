@@ -37,14 +37,16 @@ function toast(msg) {
 const guard = (fn) => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
 
 const state = { projects: [], templates: [], chats: new Map(), previewTimers: new Map() };
-const THEMES = [["", "Default"], ["quiet", "Quiet"], ["slate", "Slate"], ["graphite", "Graphite"], ["paper", "Paper"]];
+const THEMES = [["creatorsphere", "CreatorSphere"], ["", "Default"], ["quiet", "Quiet"], ["slate", "Slate"], ["graphite", "Graphite"], ["paper", "Paper"]];
 const applyTheme = (t) => { if (t) document.documentElement.dataset.theme = t; else delete document.documentElement.dataset.theme; };
 const store = {
   get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } },
   set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
 };
 
-applyTheme(store.get("theme", "graphite"));
+// One-time switch to the CreatorSphere look; after that the Look menu choice sticks.
+if (store.get("lookV", "") !== "cs1") { store.set("theme", "creatorsphere"); store.set("lookV", "cs1"); }
+applyTheme(store.get("theme", "creatorsphere"));
 
 // ---------- routing + shell ----------
 const enc = encodeURIComponent;
@@ -108,7 +110,7 @@ function renderProjectRail(r, proj) {
     h("div", { style: "flex:1" }),
     h("a", { class: "nav" + (r.view === "settings" ? " on" : ""), href: "#/settings", title: "Settings" }, h("span", { class: "dot all" }, "⚙"), h("span", { class: "lab" }, "Settings")),
     h("label", { class: "foot lab" }, "Look ", h("select", { onchange: (e) => { store.set("theme", e.target.value); applyTheme(e.target.value); } },
-      ...THEMES.map(([v, t]) => h("option", { value: v, selected: v === store.get("theme", "graphite") }, t)))),
+      ...THEMES.map(([v, t]) => h("option", { value: v, selected: v === store.get("theme", "creatorsphere") }, t)))),
     h("div", { class: "foot lab" }, h("span", { class: "ok" }, "●"), " local · this computer only"));
 }
 async function openNewOrOpen() {
@@ -934,9 +936,9 @@ async function viewLinks(main, proj) {
     acc.cloudflare.connected ? safe(api("/accounts/cloudflare/projects")) : null,
   ]);
   const dl = (id, items) => h("datalist", { id }, (items || []).map((x) => h("option", { value: x.v }, x.t)));
-  const input = (id, label, ph, v, listId, hint) => h("label", {}, label, h("input", { id, placeholder: ph, value: v || "", list: listId }), hint && h("span", { class: "hint", style: "letter-spacing:0;font-family:Inter,sans-serif" }, hint));
+  const input = (id, label, ph, v, listId, hint) => h("label", {}, label, h("input", { id, placeholder: ph, value: v || "", list: listId }), hint && h("span", { class: "hint" }, hint));
   const env = h("select", { id: "supabaseEnv" }, ["production", "staging"].map((e) => h("option", { value: e, selected: (l.supabaseEnv || "production") === e }, e)));
-  const connectHint = (p, label) => (acc[p].connected ? null : h("span", { class: "hint", style: "letter-spacing:0;font-family:Inter,sans-serif" }, `${label} isn't connected. `, h("a", { href: "#/settings" }, "Connect it in Settings"), " to pick from a list."));
+  const connectHint = (p, label) => (acc[p].connected ? null : h("span", { class: "hint" }, `${label} isn't connected. `, h("a", { href: "#/settings" }, "Connect it in Settings"), " to pick from a list."));
   const ids = ["githubRepo", "supabaseRef", "supabaseEnv", "cloudflareProject", "previewCommand"];
   const ghGuess = l.githubRepo || (l.remote.match(/github\.com[:/](.+?)(\.git)?$/)?.[1] || "");
   main.append(topbar(proj, "Project links"), h("div", { class: "pad", style: "max-width:760px" },
@@ -945,7 +947,7 @@ async function viewLinks(main, proj) {
       dl("dl-gh", (repos || []).map((r) => ({ v: r.full, t: r.private ? "private" : "public" }))), dl("dl-sb", (sbs || []).map((p) => ({ v: p.ref, t: p.name }))), dl("dl-cf", (cfs || []).map((p) => ({ v: p.name, t: p.kind }))),
       input("githubRepo", "GITHUB REPO", "owner/repo", ghGuess, "dl-gh", repos ? "Pick from your repos or type one." : null), connectHint("github", "GitHub"),
       input("supabaseRef", "SUPABASE PROJECT (ref)", "abcdefghijklmnop", l.supabaseRef, "dl-sb", sbs ? sbs.map((p) => `${p.name} = ${p.ref}`).join(" · ") : null), connectHint("supabase", "Supabase"),
-      h("label", {}, "ENVIRONMENT", env, h("span", { class: "hint", style: "letter-spacing:0;font-family:Inter,sans-serif" }, "Tip: link staging for day-to-day work and switch to production only to look. Production is always view-only until you unlock it.")),
+      h("label", {}, "ENVIRONMENT", env, h("span", { class: "hint" }, "Tip: link staging for day-to-day work and switch to production only to look. Production is always view-only until you unlock it.")),
       input("cloudflareProject", "CLOUDFLARE WORKER OR PAGES SITE", "my-worker", l.cloudflareProject, "dl-cf"), connectHint("cloudflare", "Cloudflare"),
       input("previewCommand", "PREVIEW COMMAND (optional override)", "npm run dev", l.previewCommand),
       h("div", { class: "row" }, h("button", { class: "go", onclick: guard(async () => { const body = {}; for (const id of ids) body[id] = $("#" + id).value.trim(); await api(`/projects/${proj.name}/links`, { method: "PUT", body }); toast("Saved"); }) }, "save"),
