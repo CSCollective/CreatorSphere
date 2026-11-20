@@ -3,7 +3,7 @@ import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const here = new URL('.', import.meta.url);
-const migrations = new URL('../../supabase/migrations/', import.meta.url);
+const migrations = new URL('../../../supabase/migrations/', import.meta.url);
 
 export async function freshDb() {
   const db = new PGlite({ extensions: { pgcrypto } });
