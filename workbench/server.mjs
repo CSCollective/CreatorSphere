@@ -58,6 +58,14 @@ const readBody = (req) =>
     });
   });
 
+const readRaw = (req, max) =>
+  new Promise((resolve, reject) => {
+    const chunks = []; let size = 0;
+    req.on("data", (c) => { size += c.length; if (size > max) reject(httpError(413, "Body too large")); else chunks.push(c); }); // the rest drains unread
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+
 // Block other websites from driving this server (CSRF / DNS rebinding).
 function originAllowed(req) {
   const host = req.headers.host || "";
@@ -787,7 +795,7 @@ await csConfigure();
   if (saved && cs.resolveSite(saved, APP_DIR) !== saved) { cfg.creatorsphere.repo = cs.resolveSite(saved, APP_DIR); await saveConfig(cfg); }
 }
 
-async function csRoutes(req, res, m, sub) {
+async function csRoutes(req, res, m, sub, url) {
   const cfg = await loadConfig();
   const c = cfg.creatorsphere || {};
   if (m === "GET" && !sub) {
@@ -841,6 +849,29 @@ async function csRoutes(req, res, m, sub) {
     const r = await cs.publish(await fs.readFile(f), target);
     const site = c.site || "";
     return json(res, 200, { ...r, link: r.kind === "demo" ? (site ? new URL("client.html", site.replace(/\/?$/, "/")).href : "client.html") : null });
+  }
+  // Products and Demos views (Part 4c). Everything goes through the crew token's RPCs.
+  const q = url.searchParams;
+  if (m === "GET" && sub === "catalog") return json(res, 200, await cs.catalog());
+  if (m === "POST" && sub === "save") {
+    const { kind, id, data, publish } = await readBody(req);
+    return json(res, 200, await cs.saveItem(kind, id || null, data || {}, typeof publish === "boolean" ? publish : undefined));
+  }
+  if (m === "DELETE" && sub === "item") return json(res, 200, await cs.deleteItem(q.get("kind"), q.get("id")));
+  if (m === "POST" && sub === "page") {
+    if (!["product", "project"].includes(q.get("kind"))) throw httpError(400, "Pick a listing or a portfolio entry.");
+    return json(res, 200, await cs.publish(await readRaw(req, 204800), { kind: q.get("kind"), id: q.get("id") }));
+  }
+  if (m === "DELETE" && sub === "page") return json(res, 200, await cs.clearPage(q.get("kind"), q.get("id")));
+  if (m === "POST" && sub === "image") return json(res, 200, { url: await cs.uploadImage(q.get("kind"), await readRaw(req, 10485760)) });
+  if (m === "POST" && sub === "demo") {
+    const { action, id, arg } = await readBody(req);
+    return json(res, 200, await cs.demoAction(action, id, arg));
+  }
+  if (m === "POST" && sub === "demo-upload") {
+    const buf = await readRaw(req, 10485760);
+    const pid = q.get("project_id");
+    return json(res, 200, await cs.publish(buf, { kind: "demo", id: null, title: q.get("title") || "", emails: (q.get("emails") || "").split(","), ...(pid ? { project_id: pid } : {}) }));
   }
   return json(res, 404, { error: "Not found" });
 }
@@ -1035,7 +1066,7 @@ const server = http.createServer(async (req, res) => {
         if (m === "PUT" && p) { const r = await integ.connect(p, (await readBody(req)).token, cfg); await saveConfig(cfg); return json(res, 200, r); }
         if (m === "DELETE" && p) { await integ.disconnect(p, cfg); await saveConfig(cfg); return json(res, 200, { ok: true }); }
       }
-      if (a === "creatorsphere") return await csRoutes(req, res, m, p);
+      if (a === "creatorsphere") return await csRoutes(req, res, m, p, url);
       if (a === "projects" && p && b === "github") {
         const dir = await projectDir(p), wb = await readWb(dir);
         const g = await gitStatus(p);

@@ -47,6 +47,10 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.stop(); });
 
+test('custom page field points to Workbench', async () => {
+  assert.ok(await page.getByText('Designing a custom page? Use Workbench.').isVisible());
+});
+
 test('pasting a page shows a sandboxed preview that reports ready', async () => {
   await page.fill(AREA, GOOD);
   await page.waitForSelector('text=Preview ready ✓');
@@ -132,6 +136,7 @@ test('Copy prompt copies the contract plus listing JSON', async () => {
 test('project editor has the same field without the marker gate', async () => {
   await page.click('text=Close ✕');
   await page.click('text=Loop');
+  assert.ok(await page.getByText('Designing a custom page? Use Workbench.').isVisible());
   await page.fill(AREA, '<p>x</p>');
   await page.waitForSelector('text=Preview ready ✓');
   await page.click('text=Save changes');

@@ -125,6 +125,93 @@ export async function items() {
   };
 }
 
+// ---------------------------------------------------------------- catalog
+// Everything the Products and Demos views show. Each part loads on its own, so a
+// missing RPC or table (e.g. a migration not applied) gives null, not an error.
+export async function catalog() {
+  const rs = await Promise.allSettled([
+    crewRpc("crew_my_products"), crewRpc("crew_my_projects"), crewRpc("crew_list_demos"),
+    rest("GET", "/rest/v1/product_categories?select=id,label&order=sort.asc"), rest("GET", "/rest/v1/services?select=id,name&order=sort.asc"), listCrew(),
+  ]);
+  if (rs.slice(0, 3).every((r) => r.status === "rejected")) throw rs[0].reason;
+  const [p, j, d, categories, services, crew] = rs.map((r) => (r.status === "fulfilled" ? r.value : null));
+  const page = ({ custom_html, ...row }) => ({ ...row, has_page: !!custom_html });
+  return {
+    products: p && (p.products || []).map(page),
+    projects: j && (j.projects || []).map(page),
+    demos: d && (d.demos || []).filter((x) => !x.revoked_at),
+    categories: categories || [], services: services || [], crew: crew || [],
+  };
+}
+
+export const FIELDS = {
+  product: ["name", "cat", "price_amount", "price_from", "digital", "blurb", "description", "specs", "images", "makers"],
+  project: ["title", "client", "year", "blurb", "image", "services", "crew"],
+};
+
+async function ownRow(kind, id) {
+  const k = PAGE[kind];
+  if (!k) throw err(400, "Pick a listing or a portfolio entry.");
+  const row = ((await crewRpc(k.list))[k.rows] || []).find((x) => x.id === id);
+  if (!row) throw err(404, k.gone);
+  return { k, row };
+}
+
+// The save replaces the whole row and p_publish:false unpublishes, so an edit resends
+// the row merged with the picked fields, keeps `published`, and never sends custom_html.
+export async function saveItem(kind, id, data, publish) {
+  if (!FIELDS[kind]) throw err(400, "Pick a listing or a portfolio entry.");
+  const picked = Object.fromEntries(FIELDS[kind].filter((f) => data && f in data).map((f) => [f, data[f]]));
+  let body;
+  if (id) {
+    const { row } = await ownRow(kind, id);
+    const { custom_html, ...keep } = row;
+    body = { p_id: row.id, p_data: { ...keep, ...picked }, p_publish: publish ?? row.published };
+  } else body = { p_id: null, p_data: picked, p_publish: !!publish };
+  const k = PAGE[kind];
+  const { custom_html, ...saved } = (await crewRpc(k.save, body))[k.out] || {};
+  return { ...saved, has_page: !!custom_html };
+}
+
+export async function clearPage(kind, id) {
+  const { k, row } = await ownRow(kind, id);
+  const saved = (await crewRpc(k.save, { p_id: row.id, p_data: { ...row, custom_html: "" }, p_publish: row.published }))[k.out] || {};
+  if (!("custom_html" in saved)) throw err(502, "CreatorSphere hasn't been updated for custom pages yet (migration 0008).");
+  return { ok: true };
+}
+
+export async function deleteItem(kind, id) {
+  await ownRow(kind, id);
+  await crewRpc(kind === "product" ? "crew_delete_product" : "crew_delete_project", { p_id: id });
+  return { ok: true };
+}
+
+// shortcut: JPEG only, no crop (the portal crops); add other types if crew ask.
+export async function uploadImage(kind, jpg) {
+  if (kind !== "product" && kind !== "project") throw err(400, "Pick a listing or a portfolio entry.");
+  if (!Buffer.isBuffer(jpg) || jpg.length < 3 || jpg[0] !== 0xff || jpg[1] !== 0xd8 || jpg[2] !== 0xff) throw err(400, "Use a JPEG photo.");
+  if (jpg.length > 10485760) throw err(400, "Photos are 10 MB max.");
+  const { path: p } = await crewRpc("crew_upload_ticket", { p_kind: kind, p_ext: "jpg" });
+  try {
+    await rest("POST", "/storage/v1/object/media/" + p, jpg, { "content-type": "image/jpeg", "x-upsert": "false" });
+  } catch (e) {
+    throw err(502, `Upload failed: ${e.detail || e.message}`);
+  }
+  return `${BASE}/storage/v1/object/public/media/${p}`;
+}
+
+const DEMO_ACTIONS = {
+  share: (id, a) => ["crew_share_demo", { p_id: id, p_email: a }],
+  unshare: (id, a) => ["crew_unshare_demo", { p_id: id, p_email: a }],
+  revoke: (id) => ["crew_revoke_demo", { p_id: id }],
+  link: (id, a) => ["crew_link_demo", { p_id: id, p_project_id: a || null }],
+};
+export async function demoAction(action, id, arg) {
+  if (!Object.hasOwn(DEMO_ACTIONS, action)) throw err(400, "Unknown demo action.");
+  const [fn, args] = DEMO_ACTIONS[action](String(id || ""), arg == null ? null : String(arg));
+  return (await crewRpc(fn, args)).demo;
+}
+
 export function warnings(html) {
   const w = [];
   if (/window\.claude\b/.test(html)) w.push("Uses window.claude, which CreatorSphere does not support.");
@@ -171,7 +258,9 @@ async function publishDemo(html, target) {
   } catch (e) {
     throw err(502, `Upload failed: ${e.detail || e.message}`);
   }
-  const demo = (await crewRpc("crew_save_demo", { p_id: target.id || null, p_data: { ...base, path: p } })).demo;
+  // Only a new demo takes a link; republishing an existing one keeps its link (absent key).
+  const link = !target.id && "project_id" in target ? { project_id: target.project_id || null } : {};
+  const demo = (await crewRpc("crew_save_demo", { p_id: target.id || null, p_data: { ...base, path: p, ...link } })).demo;
   let shares = demo.shares || [];
   for (const email of (target.emails || []).map((x) => String(x).trim()).filter(Boolean)) {
     try {

@@ -60,6 +60,7 @@ const route = () => {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (p[0] === "p" && p[1]) return { project: p[1], view: p[2] || "" };
   if (p[0] === "settings") return { project: null, view: "settings" };
+  if (p[0] === "products" || p[0] === "demos") return { project: null, view: p[0] };
   return { project: null, view: "home" };
 };
 const go = (project, view) => { location.hash = project ? `#/p/${enc(project)}` : view === "settings" ? "#/settings" : "#/"; };
@@ -81,7 +82,7 @@ async function render() {
   if (!proj) {
     renderProjectRail(r, null); renderAppRail(null);
     const page = h("div", { class: "panel page" }); main.append(page);
-    try { await (r.view === "settings" ? viewSettings : viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+    try { await ({ home: viewHome, settings: viewSettings, products: viewProducts, demos: viewDemos }[r.view] || viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
     return;
   }
   try { ui.apps = await api(`/projects/${enc(proj.name)}/apps`); } catch { ui.apps = []; }
@@ -103,6 +104,8 @@ function renderProjectRail(r, proj) {
     h("div", { class: "rhead" }, h("div", { class: "brand lab" }, "> workbench_"),
       h("button", { class: "iconbtn", title: "Collapse or expand this list", onclick: () => { const m = !s.classList.contains("mini"); s.classList.toggle("mini", m); store.set("railMini", m ? "1" : ""); } }, "☰")),
     h("a", { class: "nav" + (!proj && r.view === "home" ? " on" : ""), href: "#/", title: "All projects" }, h("span", { class: "dot all" }, "◎"), h("span", { class: "lab" }, "All projects")),
+    h("a", { class: "nav" + (r.view === "products" ? " on" : ""), href: "#/products", title: "Your CreatorSphere listings and portfolio" }, h("span", { class: "dot all" }, "▤"), h("span", { class: "lab" }, "Products")),
+    h("a", { class: "nav" + (r.view === "demos" ? " on" : ""), href: "#/demos", title: "Your CreatorSphere client demos" }, h("span", { class: "dot all" }, "▶"), h("span", { class: "lab" }, "Demos")),
     h("button", { class: "nav", title: "New project or open a folder", onclick: guard(openNewOrOpen) }, h("span", { class: "dot plus" }, "+"), h("span", { class: "lab" }, "New / open folder")),
     h("div", { class: "lbl lab" }, "Projects"),
     ...state.projects.map((p) => h("a", { class: "nav proj" + (proj && p.name === proj.name ? " on" : ""), href: `#/p/${enc(p.name)}`, title: p.name + (p.branch ? " · " + p.branch : "") },
@@ -1521,6 +1524,165 @@ async function csSettingsCard(storage) {
     h("label", {}, "Site address (optional)", site),
     err,
     h("div", { class: "row" }, h("span", { class: "hint grow" }, `Your PIN is kept in ${storage}. The login token stays in memory only.`), h("button", { class: "go", onclick: save }, s.connected ? "save" : "connect")));
+}
+
+
+// ---------- CreatorSphere Products and Demos (scoped to the connected crew member) ----------
+// Raw upload (file body) to a CreatorSphere route; same error shape as api().
+async function csUpload(path, file) {
+  const res = await fetch("/api/creatorsphere/" + path, { method: "POST", body: file });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+const pickFile = (accept) => new Promise((resolve) => {
+  const f = h("input", { type: "file", accept, style: "display:none" });
+  f.onchange = () => { resolve(f.files[0] || null); f.remove(); };
+  document.body.append(f); f.click();
+});
+async function csCatalog(main, title, hint) {
+  main.append(h("div", { class: "pad" }, h("h1", {}, title), h("p", { class: "hint" }, hint)));
+  const s = await api("/creatorsphere").catch(() => ({ connected: false }));
+  if (!s.connected) { main.firstChild.append(h("p", {}, "Connect CreatorSphere in Settings first. ", h("a", { href: "#/settings" }, "Open Settings"))); return null; }
+  return { ...(await api("/creatorsphere/catalog")), crewId: s.crewId };
+}
+const linkedDemos = (cat, id) => (cat.demos || []).filter((d) => d.project_id === id);
+
+async function viewProducts(main) {
+  const cat = await csCatalog(main, "Products", "Your CreatorSphere listings and portfolio entries, in the default format. Only items you're on show here.");
+  if (!cat) return;
+  const section = (kind, label, rows) => h("div", { style: "margin-top:18px" },
+    h("div", { class: "row" }, h("h2", { class: "grow" }, label), h("button", { class: "go", onclick: () => openItemEditor(kind, null, cat) }, "+ new")),
+    rows == null ? h("p", { class: "err" }, "Couldn't load these from CreatorSphere.")
+      : rows.length ? h("div", { class: "grid", style: "margin-top:10px" }, rows.map((r) => h("button", { class: "proj-card", onclick: () => openItemEditor(kind, r, cat) },
+          h("b", {}, kind === "product" ? r.name : r.title),
+          h("span", { class: "hint mono" }, [r.published ? "live" : "draft", r.has_page ? "custom page" : "default page",
+            kind === "project" ? `${linkedDemos(cat, r.id).length} demos` : null].filter(Boolean).join(" · ")))))
+      : h("p", { class: "hint" }, "None yet."));
+  main.firstChild.append(section("product", "Listings", cat.products), section("project", "Portfolio", cat.projects));
+}
+
+function openItemEditor(kind, row, cat) {
+  const isP = kind === "product";
+  const d = row ? structuredClone(row) : isP ? { name: "", cat: "", price_amount: "", price_from: false, digital: false, blurb: "", description: "", specs: [], images: [], makers: [] } : { title: "", client: "", year: "", blurb: "", image: null, services: [], crew: [] };
+  let changed = false;
+  const dlg = h("dialog", { style: "width:min(680px,94vw);max-height:90vh;overflow:auto" });
+  const err = h("p", { class: "err" });
+  const fail = (e) => { err.textContent = e.message; };
+  const text = (key, label, props = {}) => h("label", {}, label, h(props.rows ? "textarea" : "input", { ...props, value: d[key] ?? "", oninput: (e) => { d[key] = e.target.value; } }));
+  const check = (key, label) => h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!d[key], onchange: (e) => { d[key] = e.target.checked; } }), label);
+  const multi = (key, label, opts) => h("div", {}, h("div", { class: "lbl" }, label), h("div", { class: "checks" }, opts.map(([id, name]) => {
+    const self = (key === "makers" || key === "crew") && id === cat.crewId;
+    return h("label", { class: "check" }, h("input", { type: "checkbox", checked: self || (d[key] || []).includes(id), disabled: self,
+      onchange: (e) => { d[key] = e.target.checked ? [...(d[key] || []), id] : (d[key] || []).filter((x) => x !== id); } }), name);
+  })));
+  const addPhoto = async (set) => {
+    const f = await pickFile(".jpg,.jpeg,image/jpeg"); if (!f) return;
+    err.textContent = "Uploading…";
+    try { set((await csUpload("image?kind=" + kind, f)).url); err.textContent = ""; draw(); } catch (e) { fail(e); }
+  };
+  const thumb = (url, onRemove) => h("span", { class: "thumb" }, h("img", { src: url, alt: "" }), h("button", { type: "button", class: "sm", title: "Remove photo", onclick: onRemove }, "×"));
+  const specsBox = () => h("div", {}, h("div", { class: "lbl" }, "Specs"),
+    ...d.specs.map((sp, i) => h("div", { class: "row", style: "flex-wrap:nowrap;margin-bottom:6px" },
+      h("input", { placeholder: "label", value: sp.k, maxlength: 30, oninput: (e) => { sp.k = e.target.value; } }),
+      h("input", { placeholder: "value", value: sp.v, maxlength: 140, oninput: (e) => { sp.v = e.target.value; } }),
+      h("button", { type: "button", class: "sm", title: "Remove row", onclick: () => { d.specs.splice(i, 1); draw(); } }, "×"))),
+    d.specs.length < 8 && h("button", { type: "button", class: "sm", onclick: () => { d.specs.push({ k: "", v: "" }); draw(); } }, "+ row"));
+  const fields = () => isP ? [
+    text("name", "Name", { maxlength: 60 }),
+    h("div", { class: "row", style: "align-items:flex-end" }, h("div", { class: "grow" }, text("price_amount", "Price (£)", { inputmode: "decimal", placeholder: "24 or 4.99" })), check("price_from", "from"), check("digital", "digital")),
+    h("label", {}, "Category", h("select", { onchange: (e) => { d.cat = e.target.value; } }, h("option", { value: "" }, "Pick a category"),
+      cat.categories.map((c) => h("option", { value: c.id, selected: c.id === d.cat }, c.label)))),
+    text("blurb", "Blurb (short description)", { maxlength: 200 }),
+    text("description", "Full description", { rows: 4, maxlength: 1500 }),
+    specsBox(),
+    h("div", {}, h("div", { class: "lbl" }, "Photos"), h("div", { class: "thumbs" }, d.images.map((u, i) => thumb(u, () => { d.images.splice(i, 1); draw(); })),
+      d.images.length < 12 && h("button", { type: "button", class: "sm", onclick: () => addPhoto((u) => d.images.push(u)) }, "+ photo"))),
+    multi("makers", "Makers", cat.crew.map((c) => [c.id, c.name])),
+  ] : [
+    text("title", "Title", { maxlength: 60 }),
+    h("div", { class: "row" }, h("div", { class: "grow" }, text("client", "Client", { maxlength: 60 })), h("div", { style: "width:110px" }, text("year", "Year", { placeholder: "2026", maxlength: 4 }))),
+    text("blurb", "Blurb", { rows: 3, maxlength: 240 }),
+    h("div", {}, h("div", { class: "lbl" }, "Photo"), h("div", { class: "thumbs" }, d.image ? thumb(d.image, () => { d.image = null; draw(); }) : null,
+      h("button", { type: "button", class: "sm", onclick: () => addPhoto((u) => { d.image = u; }) }, d.image ? "replace photo" : "+ photo"))),
+    multi("services", "Services", cat.services.map((s) => [s.id, s.name])),
+    multi("crew", "Crew", cat.crew.map((c) => [c.id, c.name])),
+  ];
+  const run = async (fn) => { err.textContent = ""; try { await fn(); changed = true; draw(); } catch (e) { fail(e); } };
+  const save = (publish) => run(async () => {
+    const r = await api("/creatorsphere/save", { method: "POST", body: { kind, id: row?.id || null, data: d, publish } });
+    row = r; Object.assign(d, r);
+    toast(publish === true ? "Published" : publish === false ? "Unpublished" : "Saved");
+  });
+  const q = () => `kind=${kind}&id=${enc(row.id)}`;
+  const pageRow = () => row && h("div", { class: "card", style: "display:flex;flex-direction:column;gap:6px" },
+    h("div", { class: "row" }, h("b", { class: "grow" }, "Custom page"), h("span", { class: "mono hint" }, row.has_page ? "custom page" : "default page")),
+    h("div", { class: "row" },
+      h("button", { type: "button", onclick: () => run(async () => { const f = await pickFile(".html,.htm,text/html"); if (!f) return; const r = await csUpload("page?" + q(), f); row.has_page = true; for (const w of r.warnings || []) toast(w); }) }, "set from file…"),
+      row.has_page && h("button", { type: "button", class: "danger", onclick: () => confirm("Clear the custom page? The default page shows instead.") && run(async () => { await api("/creatorsphere/page?" + q(), { method: "DELETE" }); row.has_page = false; }) }, "clear")),
+    h("p", { class: "hint", style: "margin:0" }, "Designing a custom page? Start a project from the Product listing or Portfolio template."));
+  const demosRow = () => !isP && row && h("div", {}, h("div", { class: "lbl" }, "Demos for this entry (workbench only)"),
+    linkedDemos(cat, row.id).length ? h("div", { class: "row" }, linkedDemos(cat, row.id).map((x) => h("a", { class: "chip", href: "#/demos", onclick: () => dlg.close() }, x.title)))
+      : h("p", { class: "hint", style: "margin:0" }, "None linked. Link one in Demos."));
+  const draw = () => dlg.replaceChildren(
+    h("h2", {}, row ? (isP ? "Edit listing" : "Edit portfolio entry") : (isP ? "New listing" : "New portfolio entry")),
+    row && h("p", { class: "hint mono" }, row.published ? "● live" : "○ draft"),
+    h("form", { style: "display:flex;flex-direction:column;gap:12px;margin-top:12px", onsubmit: (e) => e.preventDefault() }, ...fields(), pageRow(), demosRow(), err,
+      h("div", { class: "row" },
+        row && h("button", { type: "button", class: "danger", onclick: () => confirm(`Delete "${row.name || row.title}"? This can't be undone.`) && run(async () => { await api(`/creatorsphere/item?${q()}`, { method: "DELETE" }); dlg.close(); }) }, "delete"),
+        h("span", { class: "grow" }),
+        h("button", { type: "button", onclick: () => dlg.close() }, "close"),
+        row?.published ? h("button", { type: "button", onclick: () => save(false) }, "unpublish") : h("button", { type: "button", onclick: () => save(true) }, "publish"),
+        h("button", { type: "button", class: "go", onclick: () => save() }, "save"))));
+  draw();
+  dlg.addEventListener("close", () => { dlg.remove(); if (changed) render(); });
+  document.body.append(dlg); dlg.showModal();
+}
+
+async function viewDemos(main) {
+  const cat = await csCatalog(main, "Demos", "Client demos on CreatorSphere. Link one to a portfolio entry, or leave it standalone; links show only here and in the crew portal.");
+  if (!cat) return;
+  const box = main.firstChild;
+  if (!cat.demos) { box.append(h("p", { class: "err" }, "Demos aren't available on CreatorSphere yet.")); return; }
+  const projects = cat.projects || [];
+  const act = (action, id, arg) => guard(async () => { await api("/creatorsphere/demo", { method: "POST", body: { action, id, arg } }); await render(); });
+  const entrySelect = (value, onchange) => h("select", { onchange }, h("option", { value: "" }, "standalone"),
+    projects.map((p) => h("option", { value: p.id, selected: p.id === value }, p.title)));
+  // New demo
+  const title = h("input", { maxlength: 80, placeholder: "Pitch for Acme" });
+  const emails = h("input", { placeholder: "client@example.com, other@example.com" });
+  const entry = entrySelect("", null);
+  const msg = h("p", { class: "err" });
+  const create = async () => {
+    msg.textContent = "";
+    const f = await pickFile(".html,.htm,text/html"); if (!f) return;
+    try {
+      await csUpload(`demo-upload?title=${enc(title.value.trim())}&emails=${enc(emails.value)}&project_id=${enc(entry.value)}`, f);
+      toast("Demo published"); await render();
+    } catch (e) { msg.textContent = e.message; }
+  };
+  box.append(h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px;margin-top:14px" }, h("div", { class: "lbl", style: "margin:0" }, "+ new demo"),
+    h("div", { class: "row" }, h("label", { class: "grow" }, "Title", title), h("label", { class: "grow" }, "For", entry)),
+    h("label", {}, "Share with (optional)", emails), msg,
+    h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "go", onclick: create }, "pick .html and publish"))));
+  const when = (t) => (t ? new Date(t).toLocaleString() : "");
+  const card = (dm) => {
+    const email = h("input", { placeholder: "client@example.com", class: "grow" });
+    const linked = projects.find((p) => p.id === dm.project_id);
+    return h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px" },
+      h("div", { class: "row" }, h("b", { class: "grow" }, dm.title), h("span", { class: "mono hint" }, linked ? "for " + linked.title : "standalone")),
+      h("div", { class: "hint mono" }, `updated ${when(dm.updated_at)} · ${dm.expires_at ? "expires " + when(dm.expires_at) : "no expiry"}`),
+      h("div", { class: "row" }, (dm.shares || []).length ? dm.shares.map((e) => h("span", { class: "chip" }, e, " ", h("button", { class: "sm", title: "Unshare " + e, onclick: act("unshare", dm.id, e) }, "×")))
+        : h("span", { class: "hint" }, "Not shared yet.")),
+      h("div", { class: "row", style: "flex-wrap:nowrap" }, email, h("button", { onclick: () => act("share", dm.id, email.value.trim())() }, "share")),
+      h("div", {}, h("div", { class: "lbl" }, "Views"), (dm.views || []).length
+        ? h("div", { class: "hint mono" }, dm.views.slice(0, 5).map((v) => h("div", {}, `${v.email} · ${when(v.at)}`)))
+        : h("span", { class: "hint" }, "No views yet.")),
+      h("div", { class: "row" }, h("label", { class: "grow" }, "Link to", entrySelect(dm.project_id || "", (e) => act("link", dm.id, e.target.value || null)())),
+        h("button", { class: "danger", style: "align-self:flex-end", onclick: () => confirm(`Revoke "${dm.title}"? Clients lose access and this can't be undone.`) && act("revoke", dm.id)() }, "revoke")));
+  };
+  box.append(cat.demos.length ? h("div", { class: "grid", style: "margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))" }, cat.demos.map(card))
+    : h("p", { class: "hint", style: "margin-top:14px" }, "No demos yet."));
 }
 
 

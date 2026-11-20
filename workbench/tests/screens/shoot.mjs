@@ -38,6 +38,14 @@ try {
   await fs.writeFile(path.join(proj, "design/sample.html"), "<!doctype html><title>Sample</title><h1>Sample design</h1>");
   await fs.writeFile(path.join(proj, "notes.txt"), "uncommitted change\n"); // so the git bar shows changes
   await post("/creatorsphere", { crewId: CREW_ID, pin: "123456" }, "PUT");
+  // CreatorSphere items for the Products and Demos panels.
+  Object.assign(fake.state, {
+    products: [{ id: "riser-1", name: "Monitor riser", cat: "print", price_amount: 24, price_from: false, digital: false, blurb: "A sturdy printed riser.", description: "", specs: [{ k: "Material", v: "PETG" }], images: [], makers: [CREW_ID], published: true, custom_html: null },
+      { id: "font-2", name: "Display font", cat: "digital", price_amount: 9.5, price_from: true, digital: true, blurb: "", description: "", specs: [], images: [], makers: [CREW_ID], published: false, custom_html: '<b data-cs="price"></b>' }],
+    projects: [{ id: "acme-3", title: "Acme storefront", client: "Acme", year: "2026", blurb: "A shop rebuild.", image: null, services: ["web"], crew: [CREW_ID], published: true, custom_html: null }],
+    demos: [{ id: "d1", title: "Acme pitch", note: "", project_id: "acme-3", updated_at: "2026-11-19T10:00:00Z", expires_at: null, revoked_at: null, has_file: true, shares: ["ceo@acme.test"], views: [{ email: "ceo@acme.test", at: "2026-11-19T12:30:00Z" }] },
+      { id: "d2", title: "Early sketch", note: "", project_id: null, updated_at: "2026-11-18T09:00:00Z", expires_at: "2026-12-31T00:00:00Z", revoked_at: null, has_file: true, shares: [], views: [] }],
+  });
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
@@ -65,6 +73,10 @@ try {
     "git-drawer": async () => { await open("#/p/shots"); await page.locator("button.changes").click(); await settle(); },
     "publish-dialog": async () => { await tab("Design")(); await press(page.getByRole("button", { name: "publish to CreatorSphere" })); await settle(); },
     "focus-ring": async () => { await open("#/"); for (let i = 0; i < 4; i++) await page.keyboard.press("Tab"); await page.waitForTimeout(300); },
+    products: () => open("#/products"),
+    "product-edit": async () => { await open("#/products"); await page.locator(".proj-card", { hasText: "Monitor riser" }).click(); await settle(); },
+    "portfolio-edit": async () => { await open("#/products"); await page.locator(".proj-card", { hasText: "Acme storefront" }).click(); await settle(); },
+    demos: () => open("#/demos"),
     "look-menu": async () => { await open("#/"); await page.locator("#sidebar select").focus(); await settle(); },
   };
 

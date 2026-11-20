@@ -296,6 +296,11 @@ label .hint{font-weight:400;letter-spacing:0;text-transform:none;font-family:var
 
 /* ---------- CreatorSphere: the site's look (cream on black, mono labels, 2px edges, hard yellow shadows) ----------
    After the other looks so it wins over the generic :root[data-theme] font and label rules. Layout untouched. */
+.checks{display:flex;flex-wrap:wrap;gap:4px 16px}
+.thumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.thumb{position:relative;display:inline-block}
+.thumb img{width:72px;height:72px;object-fit:cover;display:block;border:1px solid var(--line)}
+.thumb button{position:absolute;top:2px;right:2px;padding:2px 6px;min-height:0}
 :root[data-theme=creatorsphere]{--canvas:#0b0b0a;--side:#0b0b0a;--bg:#141413;--panel:#161615;--line:#2a2a28;--edge:#f4f3ef;--hover:#1c1c1a;--text:#f4f3ef;--mute:#8a8882;
   --accent:oklch(0.8 0.17 95);--amber:oklch(0.8 0.17 95);--onaccent:#0b0b0a;--go:#f4f3ef;--green:oklch(0.76 0.17 150);--blue:oklch(0.76 0.17 210);
   --red:oklch(0.62 0.2 25);--redbg:oklch(0.5 0.2 25); /* darker than --red so white text on it passes AA */
@@ -334,3 +339,6 @@ label .hint{font-weight:400;letter-spacing:0;text-transform:none;font-family:var
 :root[data-theme=creatorsphere] .td.completed .tbox{color:#0b0b0a}
 :root[data-theme=creatorsphere] .frame{border-color:var(--line)}
 :root[data-theme=creatorsphere] :is(button.go,.btn.go):disabled{box-shadow:none}
+/* Products editor checkboxes read as body text in every look (beats the theme label rule's specificity). */
+:root label.check.check{flex-direction:row;align-items:center;gap:6px;font:13px/1.4 var(--font,inherit);color:var(--text);letter-spacing:0;text-transform:none}
+:root label.check input{width:auto;min-height:0}
