@@ -17,6 +17,10 @@ process.stdin.on("end", () => {
     console.log(JSON.stringify({ type: "result", result: "IMPORT_FAILED: Claude couldn't check who made this artifact.", permission_denials: [{ tool_name: "Artifact" }] }));
     return;
   }
+  if (!/absolute path: /.test(prompt)) { // chat run: argv is logged, one result line comes back
+    console.log(JSON.stringify({ type: "result", result: "ok", total_cost_usd: 0 }));
+    return;
+  }
   const out = prompt.match(/absolute path: (.+)$/m)[1].trim();
   const paths = JSON.parse(prompt.match(/with paths: (\[.*\])$/m)?.[1] || "[]");
   const ids = (prompt.match(/path set to the id: (.+)$/m)?.[1] || "").split(",").map((s) => s.trim()).filter(Boolean);

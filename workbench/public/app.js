@@ -225,7 +225,7 @@ function buildChatCol(col, proj) {
   const prompt = h("textarea", { rows: 2, placeholder: "Ask Claude to build, fix or explain…" });
   const pick = (key, def, title, opts) => { const el = h("select", { class: "opt", title }, opts.map(([v, t]) => h("option", { value: v }, t))); el.value = store.get(key, def); if (el.value !== store.get(key, def)) el.value = def; el.onchange = () => store.set(key, el.value); return el; };
   const mode = pick("mode", "acceptEdits", "Plan: changes nothing. Ask: edits are blocked. Build: auto-approves edits. Auto: Claude approves safe actions", [["plan", "Plan"], ["manual", "Ask (edits blocked)"], ["acceptEdits", "Build"], ["auto", "Auto"]]);
-  const model = pick("model", "", "Which Claude model answers", [["", "Default model"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
+  const model = pick("model", "", "Which Claude model answers", [["", "Settings default"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
   const effort = pick("effort", "", "How hard Claude thinks. Higher is slower and uses more of your plan", [["", "Default effort"], ["low", "Low effort"], ["medium", "Medium effort"], ["high", "High effort"], ["xhigh", "Extra high effort"], ["max", "Max effort"]]);
   const turns = pick("maxTurns", "", "Stop after this many steps", [["", "No step limit"], ["10", "10 steps"], ["25", "25 steps"], ["50", "50 steps"]]);
   const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));
@@ -297,7 +297,7 @@ function buildChatCol(col, proj) {
       let stopped = false;
       try {
         await streamChat(proj.name, text, {
-          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, effort: effort.value, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
+          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, job: takeJob(), effort: effort.value, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
           onEvent: (ev) => {
             cv.feed(ev);
             const den = ev.type === "result" && ev.permission_denials || [];
@@ -433,7 +433,7 @@ function overviewCard(proj, prompt) {
   const out = h("div", { class: "ai-msg" }), status = h("div", { class: "hint mono" });
   const ask = guard(async (text, mode, label) => {
     status.textContent = label + "…"; out.textContent = "";
-    await streamChat(proj.name, text, { mode, session: false, onText: (t) => (out.textContent += t) });
+    await streamChat(proj.name, text, { mode, job: "build", session: false, onText: (t) => (out.textContent += t) });
     status.textContent = ""; if (mode !== "plan") fill();
   });
   const fill = async () => {
@@ -490,7 +490,10 @@ async function viewCode(main, proj) {
     h("div", { class: "codewrap" }, tree, h("div", { class: "codemain" }, h("div", { class: "row" }, title, h("span", { style: "margin-left:auto" }), pubBtn, askBtn), viewer))));
 }
 
-const draft = (project, text) => {
+// A job class a drafted prompt should run under, used by the next chat send only.
+const takeJob = () => { const j = ui.nextJob; ui.nextJob = undefined; return j; };
+const draft = (project, text, job) => {
+  ui.nextJob = job;
   const ta = $(".composer textarea");
   if (ui.drawer) { ui.drawer = null; renderDrawer(); }
   if (ta) { ta.value = text; ta.focus(); } else store.set("draft:" + project, text);
@@ -593,9 +596,9 @@ function treeText(nodes, prefix = "") {
   }).join("\n");
 }
 // ---------- chat core ----------
-async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", model = "", effort = "", web = false, maxTurns, onText, onTool, onDone, onEvent, signal, chatId = "", app } = {}) {
+async function streamChat(project, prompt, { mode = "acceptEdits", agent = "", model = "", job = "", effort = "", web = false, maxTurns, onText, onTool, onDone, onEvent, signal, chatId = "", app } = {}) {
   const res = await fetch("/api/chat", { method: "POST", headers: { "content-type": "application/json" },
-    signal, body: JSON.stringify({ project, prompt, agent, permissionMode: mode, model: model || undefined, effort: effort || undefined, web: web || undefined, maxTurns, chatId: chatId || undefined, app: app ?? ui.app }) });
+    signal, body: JSON.stringify({ project, prompt, agent, permissionMode: mode, model: model || undefined, job: job || undefined, effort: effort || undefined, web: web || undefined, maxTurns, chatId: chatId || undefined, app: app ?? ui.app }) });
   if (!res.ok) { toast((await res.json().catch(() => ({}))).error || "Chat failed"); return; }
   const reader = res.body.getReader(), dec = new TextDecoder();
   let buf = "", sawText = false;
@@ -824,7 +827,7 @@ async function viewDesign(main, proj) {
     }
     status.textContent = "Claude is designing…";
     await streamChat(proj.name, prompt,
-      { mode: "acceptEdits", session: false, app: "", onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
+      { mode: "acceptEdits", job: "design", session: false, app: "", onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
     const ds = await api(`/projects/${proj.name}/designs`);
     status.textContent = ds.length ? "Done." + (kind ? ` Publish it to the ${kind} from "publish to CreatorSphere".` : "") : "Claude did not create a file. Try again.";
     if (ds.length) { show(ds[0].file); drawList(ds); }
@@ -877,7 +880,7 @@ async function viewGit(main, proj) {
       h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { onclick: () => dlg.close() }, "Close"),
         h("button", { class: "go", onclick: guard(async () => { const r = await api(`/projects/${proj.name}/github/pr`, { method: "POST", body: { head: st.branch, base: branches.find((b) => b.name === "main") ? "main" : branches.find((b) => b.name === "master")?.name || "main", title: title.value, body: bodyT.value, draft: true } }); dlg.close(); toast("Draft PR #" + r.number + " created"); window.open(r.url, "_blank", "noopener"); }) }, "create draft on GitHub"))));
     dlg.addEventListener("close", () => dlg.remove()); document.body.append(dlg); dlg.showModal();
-    await streamChat(proj.name, "Look at the commits and diff on this branch compared with main (git log main..HEAD, git diff main...HEAD). Reply with the first line as a short pull request title, then a blank line, then a markdown description with Summary, Test plan and Risks. No code fences. Do not modify files.", { mode: "plan", session: false, app: "", onText: (t) => (out += t) });
+    await streamChat(proj.name, "Look at the commits and diff on this branch compared with main (git log main..HEAD, git diff main...HEAD). Reply with the first line as a short pull request title, then a blank line, then a markdown description with Summary, Test plan and Risks. No code fences. Do not modify files.", { mode: "plan", job: "build", session: false, app: "", onText: (t) => (out += t) });
     const [t1, ...rest] = out.trim().split("\n"); title.value = t1.replace(/^#+\s*/, ""); bodyT.value = rest.join("\n").trim(); status.textContent = "Review and edit, then create.";
   });
   const act = (name, body = {}) => guard(async () => { const r = await api(`${base}/${name}`, { method: "POST", body }); if (r.output) toast((r.ok ? "" : "Problem: ") + r.output.slice(0, 600)); await refreshPanels(); });
@@ -928,7 +931,7 @@ async function viewGit(main, proj) {
   const msgStatus = h("span", { class: "hint mono" });
   const writeMsg = guard(async () => {
     msgStatus.textContent = "Claude is reading the staged changes…"; let out = "";
-    await streamChat(proj.name, "Look at the STAGED git changes (git diff --cached) and reply with ONLY a single conventional-commit style message, no quotes, no explanation. Do not modify any files.", { mode: "plan", session: false, app: "", onText: (t) => (out += t) });
+    await streamChat(proj.name, "Look at the STAGED git changes (git diff --cached) and reply with ONLY a single conventional-commit style message, no quotes, no explanation. Do not modify any files.", { mode: "plan", job: "mechanical", session: false, app: "", onText: (t) => (out += t) });
     msg.value = out.trim().replace(/^["'`]+|["'`]+$/g, ""); msgStatus.textContent = "";
   });
   const newBranch = h("input", { placeholder: "new-branch-name", style: "flex:1 1 140px" });
@@ -950,7 +953,7 @@ async function viewGit(main, proj) {
       h("div", { class: "row", style: "margin-left:auto" }, h("button", { onclick: act("fetch") }, "check for updates"), st.behind ? h("button", { class: next === "pull" ? "go" : "", onclick: act("pull") }, "pull " + st.behind) : null)),
     h("div", { class: "card", style: "display:flex;gap:10px;align-items:center;flex-wrap:wrap" }, h("span", {}, nextText), nextBtn),
     st.conflicts.length ? h("div", { class: "card", style: "border-color:var(--amber)" }, h("b", { class: "warn" }, "MERGE CONFLICT"), h("p", { class: "hint" }, "These files need a decision: " + st.conflicts.join(", ")),
-      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => { draft(proj.name, `Resolve the merge conflicts in: ${st.conflicts.join(", ")}. Keep both sides' intent, explain your choice, and stage the files. Do not commit.`); } }, "✦ resolve with Claude"), h("button", { onclick: act("merge-abort") }, "abort merge"))) : null,
+      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => { draft(proj.name, `Resolve the merge conflicts in: ${st.conflicts.join(", ")}. Keep both sides' intent, explain your choice, and stage the files. Do not commit.`, "build"); } }, "✦ resolve with Claude"), h("button", { onclick: act("merge-abort") }, "abort merge"))) : null,
     h("div", { class: "split" },
       h("div", { style: "display:flex;flex-direction:column;gap:8px" },
         ...section("s", "Staged: ready to commit", st.staged, true, "Nothing staged yet"),
@@ -1164,7 +1167,7 @@ async function viewDb(main, proj) {
     const makeSql = guard(async () => {
       if (!ask.value.trim()) return;
       status.textContent = "Claude is writing the query…"; let o = "";
-      await streamChat(proj.name, `Write ONE PostgreSQL SELECT query for: ${ask.value}\nTables in the public schema: ${tables.map((t) => t.name).join(", ")}. Check supabase/migrations or the code for exact column names. Reply with ONLY the SQL, no explanation, no code fences. Do not run it and do not modify files.`, { mode: "plan", session: false, app: "", onText: (t) => (o += t) });
+      await streamChat(proj.name, `Write ONE PostgreSQL SELECT query for: ${ask.value}\nTables in the public schema: ${tables.map((t) => t.name).join(", ")}. Check supabase/migrations or the code for exact column names. Reply with ONLY the SQL, no explanation, no code fences. Do not run it and do not modify files.`, { mode: "plan", job: "build", session: false, app: "", onText: (t) => (o += t) });
       sql.value = o.trim().replace(/^```\w*\n?|```$/g, "").trim(); status.textContent = "Check the query, then press run.";
     });
     body.replaceChildren(h("div", { class: "row" }, ask, h("button", { class: "ai", onclick: makeSql }, "✦ write the SQL")), sql,
@@ -1269,7 +1272,7 @@ async function viewDiagrams(main, proj) {
       h("button", { class: "go", onclick: load }, "regenerate"), h("button", { onclick: () => data && download(type + ".svg", svgText(), "image/svg+xml") }, "export svg"), h("button", { onclick: toPng }, "export png"),
       h("button", { onclick: guard(async () => { const r = await api(`/projects/${proj.name}/diagrams/save`, { method: "POST", body: { type } }); toast("Saved to " + r.saved + " (commit it to keep it in git)"); }) }, "save to docs/"))),
       canvas, info, notes,
-      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => data && draft(proj.name, `Explain this ${type} diagram of the project in plain language: what the main parts are, how they connect, and anything surprising. Do not modify files.\n\n${JSON.stringify({ nodes: data.nodes.map((n) => n.label), edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`) }, "✦ explain this diagram"),
+      h("div", { class: "row" }, h("button", { class: "ai", onclick: () => data && draft(proj.name, `Explain this ${type} diagram of the project in plain language: what the main parts are, how they connect, and anything surprising. Do not modify files.\n\n${JSON.stringify({ nodes: data.nodes.map((n) => n.label), edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`, "mechanical") }, "✦ explain this diagram"),
         h("button", { class: "ai", onclick: () => data && draft(proj.name, `Using this diagram data, find circular dependencies or tangled areas and suggest the smallest refactors to fix them. Do not modify files yet.\n\n${JSON.stringify({ edges: data.edges.map((e) => `${e.from} -> ${e.to}`), notes: data.notes })}`) }, "✦ find tangles and suggest fixes"))))));
   drawList(); load();
 }
