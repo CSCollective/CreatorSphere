@@ -1018,7 +1018,7 @@ async function viewAgents(main, proj) {
   const panel = (kind, items, apiName) => {
     const name = h("input", { placeholder: "name-with-dashes" }), desc = h("input", { placeholder: "When should Claude use it?" });
     const tools = h("input", { placeholder: "Read, Grep, Glob, Bash (optional)" });
-    const model = h("select", {}, ["", "sonnet", "opus", "haiku"].map((m) => h("option", { value: m }, m || "same as chat")));
+    const model = h("select", {}, ["", "sonnet", "opus", "haiku"].map((m) => h("option", { value: m }, m || "same as chat (Settings default)")));
     const body = h("textarea", { rows: 7, placeholder: "Instructions…" });
     const fill = (p) => { name.value = p.name; desc.value = p.description; tools.value = p.tools || ""; model.value = p.model || ""; body.value = p.prompt; };
     return h("section", { style: "display:flex;flex-direction:column;gap:10px" }, h("h2", {}, `${kind === "agent" ? "Agents" : "Skills"} (${items.length})`),
@@ -1533,6 +1533,7 @@ async function viewSettings(main) {
     h("div", {}, h("div", { class: "lbl", style: "margin:0" }, "Accounts · one each, shared by all projects"), h("p", { class: "hint" }, `Tokens are stored in: ${accs.storage}. They are never written to project files or sent anywhere except the service they belong to.`)),
     ...cards,
     await csSettingsCard(accs.storage),
+    await modelsCard(),
     h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "System check"),
       sys.map((s) => h("div", { class: "row mono", style: "padding:4px 0" }, h("span", { class: s.ok ? "ok" : "warn" }, s.ok ? "✓" : "!"), s.name, h("span", { class: "hint", style: "margin-left:auto" }, s.detail))),
       h("p", { class: "hint" }, "The Claude CLI must be installed and logged in with your subscription (run “claude” once in a terminal).")),
@@ -1542,6 +1543,19 @@ async function viewSettings(main) {
 
 
 // CreatorSphere: crew picker + PIN. The PIN goes to the keychain; the login token stays in server memory.
+async function modelsCard() {
+  const data = await api("/models");
+  const opts = ["sonnet", "haiku", "opus", "claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+  const row = (c) => {
+    const sel = h("select", { onchange: guard(async () => { await api("/models", { method: "PUT", body: { id: c.id, model: sel.value } }); toast("Saved"); }) },
+      h("option", { value: "" }, `Default (${c.default})`), opts.map((m) => h("option", { value: m, selected: m === c.override }, m)));
+    return h("div", { class: "row", style: "padding:4px 0" }, h("b", { style: "min-width:92px" }, c.label), h("span", { class: "hint grow" }, c.jobs), sel);
+  };
+  return h("div", { class: "card", style: "display:flex;flex-direction:column;gap:4px" },
+    h("div", { class: "lbl", style: "margin-top:0" }, "Models"), data.classes.map(row),
+    h("p", { class: "hint" }, "A model you pick in a chat or an agent beats these."));
+}
+
 async function csSettingsCard(storage) {
   const s = await api("/creatorsphere");
   const err = h("p", { class: "err" });

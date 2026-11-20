@@ -144,6 +144,27 @@ async function saveConfig(c) {
   await fs.writeFile(CONFIG, JSON.stringify(c, null, 2));
 }
 
+const CLASS_INFO = {
+  build: ["Build", "chat, SQL, project analysis, PR drafts, conflict fixes"],
+  design: ["Design", "design create and update"],
+  fetch: ["Fetch", "artifact pull, list and import"],
+  mechanical: ["Mechanical", "commit messages, diagram explanations"],
+  plan: ["Plan", "chat in plan mode: architecture and multi-step plans"],
+};
+function modelsView(cfg) {
+  return { classes: JOB_CLASSES.map((id) => ({ id, label: CLASS_INFO[id][0], jobs: CLASS_INFO[id][1], default: MODEL_TABLE[id], override: validModel(cfg?.models?.[id]), effective: modelFor(id, cfg) })) };
+}
+async function setModel({ id, model }) {
+  if (!JOB_CLASSES.includes(id)) throw httpError(400, "Unknown job class");
+  if (model !== "" && !validModel(model)) throw httpError(400, "Not a model name");
+  const cfg = (await loadConfig()) || { projects: [] };
+  const models = cfg.models && typeof cfg.models === "object" && !Array.isArray(cfg.models) ? cfg.models : {};
+  if (model === "") delete models[id]; else models[id] = model;
+  cfg.models = models;
+  await saveConfig(cfg);
+  return modelsView(cfg);
+}
+
 // Projects = the registry (opened existing folders) + anything inside the projects folder.
 async function allProjects() {
   const cfg = await loadConfig();
@@ -1042,6 +1063,8 @@ const server = http.createServer(async (req, res) => {
 
     if (parts[0] === "api") {
       const [, a, p, b, c] = parts;
+      if (a === "models" && m === "GET") return json(res, 200, modelsView(await loadConfig()));
+      if (a === "models" && m === "PUT") return json(res, 200, await setModel(await readBody(req)));
       if (m === "GET" && a === "system") return json(res, 200, await systemCheck());
       if (m === "GET" && a === "templates") return json(res, 200, Object.entries(templates).map(([id, t]) => ({ id, label: t.label, group: t.group, kind: t.kind })));
       if (a === "projects" && !p) {
