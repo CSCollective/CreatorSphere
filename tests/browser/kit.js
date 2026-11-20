@@ -1,18 +1,24 @@
 import { spawn } from 'node:child_process';
+import net from 'node:net';
 import { readFileSync } from 'node:fs';
 
 const root = new URL('../../', import.meta.url).pathname;
 const fakeSupabase = readFileSync(new URL('fake-supabase.js', import.meta.url), 'utf8');
-const BASE = 'http://localhost:8765/';
+let BASE = 'http://localhost:8765/';
+
+// 8765 if it's free, else any free port (the owner may be running a server on 8765).
+const tryPort = p => new Promise(r => { const s = net.createServer().once('error', () => r(null)).listen(p, () => { const got = s.address().port; s.close(() => r(got)); }); });
 
 export async function startServer() {
-  const proc = spawn('python3', ['-m', 'http.server', '8765'], { cwd: root, stdio: 'ignore' });
+  const port = (await tryPort(8765)) || (await tryPort(0));
+  BASE = `http://localhost:${port}/`;
+  const proc = spawn('python3', ['-m', 'http.server', String(port)], { cwd: root, stdio: 'ignore' });
   for (let i = 0; i < 100; i++) {
     try { if ((await fetch(BASE)).ok) return { url: BASE, stop: () => proc.kill() }; } catch {}
     await new Promise(r => setTimeout(r, 100));
   }
   proc.kill();
-  throw new Error('http.server did not start on 8765');
+  throw new Error(`http.server did not start on ${port}`);
 }
 
 // Fakes may hold functions (rpc handlers), so they are sent as source, not JSON.

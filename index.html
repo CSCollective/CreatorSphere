@@ -371,6 +371,19 @@ input,textarea,select,button{font-family:inherit}
         <span style="color:#555">/</span>
         <span>{{ pd.name }}</span>
       </div>
+      <sc-if value="{{ pd.custom }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ pd.left }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:48px clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;font:600 13px/1.4 'JetBrains Mono',monospace;color:#8a8882">This page tried to leave the shop.</p></sc-if>
+        <sc-if value="{{ pd.frameOn }}" hint-placeholder-val="{{ false }}">
+        <iframe title="{{ pd.name }}" sandbox="allow-scripts" data-cs-page="product:{{ pd.id }}" srcDoc="{{ pd.customDoc }}" style="display:block;width:100%;height:600px;border:0;border-bottom:2px solid #f4f3ef;background:#fff"></iframe>
+        </sc-if>
+        <div data-cs-bar style="position:sticky;bottom:0;z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:16px clamp(20px,4vw,48px);background:#0b0b0a;border-bottom:2px solid #f4f3ef">
+          <span style="font-weight:900;font-stretch:112%;font-size:20px;text-transform:uppercase">{{ pd.name }}</span>
+          <span style="font-weight:900;font-stretch:112%;font-size:20px">{{ pd.price }}</span>
+          <button onClick="{{ pd.add }}" style="cursor:pointer;padding:14px 22px;background:{{ pd.btnBg }};color:#0b0b0a;border:2px solid {{ pd.btnBg }};font:700 14px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;box-shadow:6px 6px 0 {{ pd.tint }};transition:transform .15s" style-hover="transform:translate(-2px,-2px)">{{ pd.cta }}</button>
+          <span style="font:500 13px/1.4 'Archivo',sans-serif;color:#8a8882;max-width:260px;text-wrap:pretty">{{ pd.note }}</span>
+        </div>
+      </sc-if>
+      <sc-if value="{{ pd.native }}" hint-placeholder-val="{{ true }}">
       <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));border-bottom:2px solid #f4f3ef">
         <div style="display:flex;flex-direction:column;border-right:2px solid #f4f3ef;min-width:0">
           <div style="position:relative;min-height:clamp(340px,40vw,540px);flex:1;background:#161615">
@@ -424,6 +437,7 @@ input,textarea,select,button{font-family:inherit}
           </div>
         </div>
       </section>
+      </sc-if>
       <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:22px">
         <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,48px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Made by</h2>
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px">
@@ -455,6 +469,53 @@ input,textarea,select,button{font-family:inherit}
             </sc-for>
           </div>
         </section>
+      </sc-if>
+    </main>
+  </sc-if>
+
+  <sc-if value="{{ isProject }}" hint-placeholder-val="{{ false }}">
+    <main>
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:18px clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em">
+        <span onClick="{{ pj.back }}" style="cursor:pointer;color:#8a8882" style-hover="color:#f4f3ef">{{ pj.backLabel }}</span>
+        <span style="color:#555">/</span>
+        <span style="color:#8a8882">Previous work</span>
+        <span style="color:#555">/</span>
+        <span>{{ pj.title }}</span>
+      </div>
+      <sc-if value="{{ pj.native }}" hint-placeholder-val="{{ true }}">
+        <section style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));border-bottom:2px solid #f4f3ef">
+          <div style="position:relative;min-height:clamp(300px,36vw,500px);background:#161615;border-right:2px solid #f4f3ef">
+            <sc-if value="{{ pj.noPhoto }}" hint-placeholder-val="{{ true }}">
+              <image-slot id="proj-{{ pj.id }}" shape="rect" placeholder="{{ pj.title }} — project shot"></image-slot>
+            </sc-if>
+            <sc-if value="{{ pj.photoBg }}" hint-placeholder-val="{{ false }}">
+              <div role="img" aria-label="{{ pj.title }}" style="position:absolute;inset:0;background:{{ pj.photoBg }}"></div>
+            </sc-if>
+            <span style="position:absolute;top:16px;left:16px;padding:5px 8px;background:#0b0b0a;border:2px solid #f4f3ef;font:600 11px/1 'JetBrains Mono',monospace;pointer-events:none">{{ pj.year }}</span>
+          </div>
+          <div style="padding:clamp(28px,4vw,52px);display:flex;flex-direction:column;gap:18px;min-width:0">
+            <div style="font:600 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.08em;color:#8a8882">{{ pj.client }}</div>
+            <h1 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(36px,4.6vw,72px);line-height:.9;letter-spacing:-.03em;text-transform:uppercase;text-wrap:balance">{{ pj.title }}</h1>
+            <p style="margin:0;max-width:520px;font:400 17px/1.55 'Archivo',sans-serif;color:#d6d4cd;text-wrap:pretty">{{ pj.blurb }}</p>
+            <div style="display:flex;flex-wrap:wrap;gap:6px">
+              <sc-for list="{{ pj.tagList }}" as="t" hint-placeholder-count="2">
+                <span style="padding:5px 8px;background:{{ t.tint }};color:#0b0b0a;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em">{{ t.label }}</span>
+              </sc-for>
+            </div>
+            <sc-if value="{{ pj.hasCrew }}" hint-placeholder-val="{{ false }}">
+              <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:12px;border-top:2px solid #2a2a28">
+                <span style="margin-right:2px;font:600 10px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">By</span>
+                <sc-for list="{{ pj.crewList }}" as="k" hint-placeholder-count="2">
+                  <span onClick="{{ k.go }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
+        </section>
+      </sc-if>
+      <sc-if value="{{ pj.left }}" hint-placeholder-val="{{ false }}"><p style="margin:0;padding:48px clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;font:600 13px/1.4 'JetBrains Mono',monospace;color:#8a8882">This page tried to leave the shop.</p></sc-if>
+      <sc-if value="{{ pj.frameOn }}" hint-placeholder-val="{{ false }}">
+        <iframe title="{{ pj.title }}" sandbox="allow-scripts" data-cs-page="project:{{ pj.id }}" srcDoc="{{ pj.customDoc }}" style="display:block;width:100%;height:600px;border:0;border-bottom:2px solid #f4f3ef;background:#fff"></iframe>
       </sc-if>
     </main>
   </sc-if>
@@ -598,7 +659,7 @@ input,textarea,select,button{font-family:inherit}
 
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:28px">
           <sc-for list="{{ projects }}" as="p" hint-placeholder-count="3">
-            <article style="border:2px solid #f4f3ef;background:#0b0b0a;display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s" style-hover="transform:translate(-3px,-3px);box-shadow:7px 7px 0 {{ cur.tint }}">
+            <article onClick="{{ p.view }}" style="cursor:pointer;border:2px solid #f4f3ef;background:#0b0b0a;display:flex;flex-direction:column;transition:transform .2s,box-shadow .2s" style-hover="transform:translate(-3px,-3px);box-shadow:7px 7px 0 {{ cur.tint }}">
               <div style="position:relative;aspect-ratio:4/3;border-bottom:2px solid #f4f3ef">
                 <sc-if value="{{ p.noPhoto }}" hint-placeholder-val="{{ true }}">
                   <image-slot id="proj-{{ p.id }}" shape="rect" placeholder="{{ p.ph }}"></image-slot>
@@ -621,7 +682,7 @@ input,textarea,select,button{font-family:inherit}
                   <div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding-top:12px;border-top:2px solid #2a2a28">
                     <span style="margin-right:2px;font:600 10px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">By</span>
                     <sc-for list="{{ p.crewList }}" as="k" hint-placeholder-count="2">
-                      <span onClick="{{ goCrew }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
+                      <span onClick="{{ k.go }}" style="cursor:pointer;display:flex;align-items:center;gap:6px;padding:3px 8px 3px 3px;border:2px solid #f4f3ef;font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a"><span style="width:20px;height:20px;background:{{ k.photoBg }};background-color:#161615"></span>{{ k.name }}</span>
                     </sc-for>
                   </div>
                 </sc-if>
@@ -799,6 +860,25 @@ input,textarea,select,button{font-family:inherit}
                     </sc-for>
                   </div>
                 </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Custom page · optional · replaces the page layout</span>
+                  <textarea value="{{ w.page.value }}" onChange="{{ w.page.set }}" placeholder="Paste a full HTML page" spellCheck="false" style="min-height:140px;resize:vertical;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 12px/1.4 'JetBrains Mono',monospace;outline:none" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+                    <label style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Upload .html<input type="file" accept=".html,text/html" onChange="{{ w.page.pick }}" style="display:none"></label>
+                    <button onClick="{{ w.copyPrompt }}" style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Copy prompt</button>
+                    <sc-if value="{{ w.hasPage }}" hint-placeholder-val="{{ false }}">
+                      <button onClick="{{ w.page.clear }}" style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Remove custom page</button>
+                      <span style="font:600 11px/1 'JetBrains Mono',monospace;color:#8a8882">{{ w.pageSize }}</span>
+                    </sc-if>
+                  </div>
+                  <sc-if value="{{ w.pageLeft }}" hint-placeholder-val="{{ false }}">
+                    <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:oklch(0.8 0.17 95)">This page tried to leave the shop. Pages can't navigate or link away; edit it to try again.</span>
+                  </sc-if>
+                  <sc-if value="{{ w.pageOn }}" hint-placeholder-val="{{ false }}">
+                    <iframe title="Custom page preview" sandbox="allow-scripts" data-cs-page="{{ w.pageFrame }}" srcDoc="{{ w.pageDoc }}" style="display:block;width:100%;height:420px;border:2px solid #f4f3ef;background:#fff"></iframe>
+                    <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ w.pageStatus }}</span>
+                  </sc-if>
+                </div>
                 <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px;border-top:2px solid #2a2a28">
                   <span style="margin-right:auto;font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ w.msg }}</span>
                   <button onClick="{{ w.del }}" style="cursor:pointer;padding:12px 14px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 12px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:oklch(0.62 0.2 25);border-color:oklch(0.62 0.2 25)">{{ w.delLabel }}</button>
@@ -910,6 +990,25 @@ input,textarea,select,button{font-family:inherit}
                       <button onClick="{{ k.toggle }}" style="cursor:pointer;padding:9px 10px;background:{{ k.bg }};color:{{ k.fg }};border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ k.name }}</button>
                     </sc-for>
                   </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:10px">
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Custom page · optional · replaces the page layout, the site keeps price and checkout</span>
+                  <textarea value="{{ l.page.value }}" onChange="{{ l.page.set }}" placeholder="Paste a full HTML page" spellCheck="false" style="min-height:140px;resize:vertical;padding:12px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:500 12px/1.4 'JetBrains Mono',monospace;outline:none" style-focus="border-color:oklch(0.8 0.17 95)"></textarea>
+                  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+                    <label style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Upload .html<input type="file" accept=".html,text/html" onChange="{{ l.page.pick }}" style="display:none"></label>
+                    <button onClick="{{ l.copyPrompt }}" style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Copy prompt</button>
+                    <sc-if value="{{ l.hasPage }}" hint-placeholder-val="{{ false }}">
+                      <button onClick="{{ l.page.clear }}" style="cursor:pointer;padding:10px 12px;background:transparent;color:#f4f3ef;border:2px solid #f4f3ef;font:700 11.5px/1 'JetBrains Mono',monospace;text-transform:uppercase" style-hover="background:#f4f3ef;color:#0b0b0a">Remove custom page</button>
+                      <span style="font:600 11px/1 'JetBrains Mono',monospace;color:#8a8882">{{ l.pageSize }}</span>
+                    </sc-if>
+                  </div>
+                  <sc-if value="{{ l.pageLeft }}" hint-placeholder-val="{{ false }}">
+                    <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:oklch(0.8 0.17 95)">This page tried to leave the shop. Pages can't navigate or link away; edit it to try again.</span>
+                  </sc-if>
+                  <sc-if value="{{ l.pageOn }}" hint-placeholder-val="{{ false }}">
+                    <iframe title="Custom page preview" sandbox="allow-scripts" data-cs-page="{{ l.pageFrame }}" srcDoc="{{ l.pageDoc }}" style="display:block;width:100%;height:420px;border:2px solid #f4f3ef;background:#fff"></iframe>
+                    <span style="font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ l.pageStatus }}</span>
+                  </sc-if>
                 </div>
                 <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:12px;padding-top:16px;border-top:2px solid #2a2a28">
                   <span style="margin-right:auto;font:600 12px/1.4 'JetBrains Mono',monospace;color:#d6d4cd">{{ l.msg }}</span>
@@ -1164,19 +1263,23 @@ const defaultSpecs = (cat, digital) => (cat === 'build' ? [['Lead time','6–10 
   : cat === 'service' ? [['How it works','The maker gets in touch within 48 hours of your order to arrange it']]
   : digital ? [['Format', cat === 'soft' ? 'Instant download' : 'Digital download'],['Licence','Single user, free updates'],['Delivery','Link emailed straight after checkout']]
   : [['Made', cat === 'print' ? 'Printed to order in recycled PETG' : 'Made and packed by hand'],['Ships','3–5 working days'],['Shipping','£4.50, free over £50']]).map(([k, v]) => ({ k, v }));
-const NEW = { msg:'', confirm:false, dirty:false, busy:false };
+// html/pageRev/pageOk/marks: the custom page and its preview handshake (pageRev bumps on every edit).
+// Events that give transient user activation, and how long it lasts: 5 s in Chrome and Firefox, measured
+// at ~5008 ms after our own last event in Chromium, so allow some margin.
+const ACT_EVENTS = ['keydown', 'mousedown', 'pointerdown', 'pointerup', 'touchend'], ACT_MS = 5300;
+const NEW = { msg:'', confirm:false, dirty:false, busy:false, html:'', pageRev:0, pageOk:false, marks:null };
 const productDraft = r => { const custom = (r.specs || []).length > 0;
   return { ...NEW, key:r.id, id:r.id, name:r.name, amount: r.price_amount == null ? '' : String(r.price_amount), from:!!r.price_from, cat:r.cat, digital:!!r.digital, blurb:r.blurb, description:r.description,
-    specs: custom ? r.specs.map(x => ({ ...x })) : [], specsCustom:custom, images:[...(r.images || [])], makers:[...(r.makers || [])], published:!!r.published }; };
+    specs: custom ? r.specs.map(x => ({ ...x })) : [], specsCustom:custom, images:[...(r.images || [])], makers:[...(r.makers || [])], published:!!r.published, html:r.custom_html || '' }; };
 const demoDraft = r => ({ key:r.id, id:r.id, title:r.title, note:r.note, expires:(r.expires_at || '').slice(0, 10), revoked:!!r.revoked_at, hasFile:r.has_file,
   shares:r.shares, views:r.views, file:null, html:'', email:'', msg:'', busy:false, confirm:false, dirty:false });
-const projectDraft = r => ({ ...NEW, key:r.id, id:r.id, title:r.title, client:r.client, year:r.year, blurb:r.blurb, image:r.image || '', services:[...(r.services || [])], crew:[...(r.crew || [])], published:!!r.published });
+const projectDraft = r => ({ ...NEW, key:r.id, id:r.id, title:r.title, client:r.client, year:r.year, blurb:r.blurb, image:r.image || '', services:[...(r.services || [])], crew:[...(r.crew || [])], published:!!r.published, html:r.custom_html || '' });
 // The two things the crew publish from the portal; `open` is the state key holding the expanded editor.
 const KINDS = {
   listings:{ save:'crew_save_product', del:'crew_delete_product', one:'product', open:'editing', draft:productDraft,
-    data: l => ({ name:l.name, cat:l.cat, price_amount:l.amount, price_from:l.from, digital:l.digital, blurb:l.blurb, description:l.description, specs: l.specsCustom ? l.specs : [], images:l.images, makers:l.makers }) },
+    data: l => ({ name:l.name, cat:l.cat, price_amount:l.amount, price_from:l.from, digital:l.digital, blurb:l.blurb, description:l.description, specs: l.specsCustom ? l.specs : [], images:l.images, makers:l.makers, custom_html:l.html }) },
   works:{ save:'crew_save_project', del:'crew_delete_project', one:'project', open:'editingW', draft:projectDraft,
-    data: l => ({ title:l.title, client:l.client, year:l.year, blurb:l.blurb, image:l.image, services:l.services, crew:l.crew }) },
+    data: l => ({ title:l.title, client:l.client, year:l.year, blurb:l.blurb, image:l.image, services:l.services, crew:l.crew, custom_html:l.html }) },
 };
 const isVid = u => /\.(mp4|webm)$/.test(u || '');
 const MAX_MEDIA = 12, MAX_VIDEO_MB = 50;
@@ -1372,13 +1475,38 @@ class Component extends DCLogic {
   }
   async saveItem(list, key, publish){
     const K = KINDS[list], l = this.state[list].find(x => x.key === key); if (!l || l.busy) return;
+    // Publishing a custom page needs this revision's preview to have loaded (and, for listings, to carry both markers).
+    if (publish && l.html) {
+      if (list === 'listings' && !(l.pageOk && l.marks.cart && l.marks.price)) return this.setItem(list, key, { msg:'Publishing needs the preview to load with a data-cs="add-to-cart" button and a data-cs="price" element.' });
+      if (list === 'works' && !l.pageOk) return this.setItem(list, key, { msg:'Wait for the custom page preview to load before publishing.' });
+    }
     this.setItem(list, key, { msg: publish && !l.published ? 'Publishing…' : 'Saving…', confirm:false, busy:true });
     try {
       const r = await this.rpc(K.save, { p_id:l.id, p_publish:publish, p_data:K.data(l) });
       await this.loadData();
-      const d = { ...K.draft(r[K.one]), msg: publish ? (l.published ? 'Saved ✓ — live on the site' : 'Published ✓ — live on the site') : (l.published ? 'Unpublished — hidden from the site' : 'Draft saved ✓ — hidden until you publish') };
+      // Same page: keep its handshake, since the preview won't reload to send a new one.
+      const nd = K.draft(r[K.one]), keep = nd.html === l.html ? { pageRev:l.pageRev, pageOk:l.pageOk, marks:l.marks } : {};
+      const d = { ...nd, ...keep, msg: publish ? (l.published ? 'Saved ✓ — live on the site' : 'Published ✓ — live on the site') : (l.published ? 'Unpublished — hidden from the site' : 'Draft saved ✓ — hidden until you publish') };
       this.setState(s => ({ [K.open]: s[K.open] === key ? d.key : s[K.open], [list]: s[list].map(x => x.key === key ? d : x) }));
     } catch(e) { this.setItem(list, key, { msg:e.message, busy:false }); }
+  }
+  setPage(list, key, html){ const l = this.state[list].find(x => x.key === key); if (!l) return;
+    this.setState(s => ({ gone:{ ...s.gone, [list + ':' + key]:false } }));
+    this.setItem(list, key, { html, pageRev: l.pageRev + 1, pageOk:false, marks:null, msg:'', confirm:false, dirty:true }); }
+  async pickPage(list, key, file){
+    if (!/\.html?$/i.test(file.name)) return this.setItem(list, key, { msg:'Pick a single .html file.' });
+    if (file.size > window.CSDemo.MAX_PAGE_BYTES) return this.setItem(list, key, { msg:'Custom page is over 200 KB.' });
+    this.setPage(list, key, await file.text());
+  }
+  async copyPrompt(list, key){
+    const l = this.state[list].find(x => x.key === key); if (!l) return;
+    try {
+      const doc = await (await fetch('docs/custom-page-contract.md')).text();
+      const { custom_html, images, makers, crew, services, ...data } = KINDS[list].data(l);
+      if (list === 'listings') { const amt = parseFloat(l.amount); data.price = priceText(isNaN(amt) ? 0 : amt, l.from); }
+      await navigator.clipboard.writeText(doc + '\n\n---\n\n## This ' + (list === 'listings' ? 'listing' : 'project') + '\n\n```json\n' + JSON.stringify(data, null, 2) + '\n```\n');
+      this.setItem(list, key, { msg:'Prompt copied ✓ — paste it into any AI, then paste the HTML back here.' });
+    } catch(e) { this.setItem(list, key, { msg:"Couldn't copy the prompt. Try again." }); }
   }
   async deleteItem(list, key){
     const K = KINDS[list], l = this.state[list].find(x => x.key === key), drop = () => this.setState(s => ({ [list]: s[list].filter(x => x.key !== key) }));
@@ -1450,7 +1578,18 @@ class Component extends DCLogic {
     const row = (list, l, crewKey) => { const openKey = KINDS[list].open, open = this.state[openKey] === l.key;
       const set = p => this.setItem(list, l.key, { ...p, msg:'', confirm:false, dirty:true });
       const others = l[crewKey].filter(id => id !== m.id).map(id => (CREW.find(c => c.id === id) || {}).name).filter(Boolean);
+      const names = l[crewKey].map(id => (CREW.find(c => c.id === id) || {}).name).filter(Boolean), amt = parseFloat(l.amount);
+      const previewData = list === 'listings'
+        ? { id:l.id, name:l.name, cat:l.cat, catLabel:(CATS[l.cat] || {}).label || '', price: isNaN(amt) ? '£0' : priceText(amt, l.from), amount: isNaN(amt) ? 0 : amt, from:l.from,
+            digital:l.digital, blurb:l.blurb, description:l.description, specs:l.specs, images:l.images, makers:names }
+        : { id:l.id, title:l.title, client:l.client, year:l.year, blurb:l.blurb, image:l.image, tags:l.services, crew:names };
+      const missing = [l.marks && !l.marks.cart && 'data-cs="add-to-cart"', l.marks && !l.marks.price && 'data-cs="price"'].filter(Boolean);
       return { set, others, fld: k => ({ value:l[k], set: e => set({ [k]:e.target.value }) }), base:{ open, msg:l.msg,
+        page:{ value:l.html, set: e => this.setPage(list, l.key, e.target.value), pick: e => { const f = e.target.files[0]; e.target.value = ''; if (f) this.pickPage(list, l.key, f); }, clear: () => this.setPage(list, l.key, '') },
+        hasPage: !!l.html, pageOn: !!l.html && !this.state.gone[list + ':' + l.key], pageLeft: !!l.html && !!this.state.gone[list + ':' + l.key], pageSize: Math.ceil(new Blob([l.html]).size / 1024) + ' / 200 KB', pageFrame: list + ':' + l.key,
+        pageDoc: l.html ? window.CSDemo.page(l.html, { kind: list === 'listings' ? 'product' : 'project', data:previewData, rev:l.pageRev, tok:this.tokFor(list + ':' + l.key) }) : '',
+        pageStatus: !l.html ? '' : !l.pageOk ? 'Loading preview…' : list === 'listings' && missing.length ? 'Preview loaded, but missing ' + missing.join(' and ') : 'Preview ready ✓',
+        copyPrompt: () => this.copyPrompt(list, l.key),
         badge: l.dirty ? 'Unsaved' : l.published ? 'Live' : 'Draft', badgeBg: l.dirty ? 'oklch(0.8 0.17 95)' : l.published ? 'oklch(0.76 0.17 150)' : '#8a8882',
         toggle: () => this.setState({ [openKey]: open ? null : l.key }), toggleLabel: open ? 'Close ✕' : 'Edit →',
         crewChips: CREW.filter(c => c.id !== m.id).map(c => { const on = l[crewKey].includes(c.id);
@@ -1524,7 +1663,99 @@ class Component extends DCLogic {
           revokeLabel: !d.id ? 'Discard' : d.confirm ? 'Sure? Revoke' : 'Revoke', msg:d.msg, canEdit: !d.revoked,
           clientLink: location.origin + location.pathname.replace(/[^/]*$/, '') + 'client.html' }; }) };
   }
-  viewProduct(id){ this.setState({ page:'product', productId:id, pimg:0 }); window.scrollTo(0,0); }
+  viewProduct(id){ this.loadPageHtml('products', id); this.setState({ page:'product', productId:id, pimg:0 }); window.scrollTo(0,0); }
+  // Custom pages are fetched one at a time when their page opens, not in loadData: the site then
+  // works before 0008 is live (any error just means the native page) and visits don't download every page.
+  _pageHtml = {};
+  loadPageHtml(table, id){
+    const k = table + ':' + id, sb = window.sb; if (!sb || k in this._pageHtml) return;
+    this._pageHtml[k] = '';
+    Promise.resolve(sb.from(table).select('custom_html').eq('id', id).maybeSingle()).then(r => {
+      const h = (r && !r.error && r.data && r.data.custom_html) || '';
+      if (h) { this._pageHtml[k] = h; this.setState({ pageHtmlAt: Date.now() }); }
+    }, () => {});
+  }
+  viewProject(id){ this.loadPageHtml('projects', id); this.setState({ page:'project', projectId:id, projectFrom:this.state.page, hover:null, navOpen:false }); window.scrollTo(0,0); }
+  projectVals(){
+    const { projectId, projectFrom } = this.state;
+    const p = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()].find(x => x.id === projectId); if (!p) return {};
+    const tags = p.tags || [], crew = p.crew || [], html = this._pageHtml['projects:' + p.id] || '', left = !!this.state.gone['project:' + p.id];
+    return { id:p.id, title:p.title, client:p.client, year:p.year, blurb:p.blurb, noPhoto:!p.image, photoBg:bgOf(p.image),
+      tagList: tags.map(t => SVC.find(s => s.id === t)).filter(Boolean).map(s => ({ label:s.short, tint:s.tint })),
+      crewList: crew.map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo), go: () => this.go('crew') })), hasCrew: crew.length > 0,
+      custom: !!html, native: !html, frameOn: !!html && !left, left: !!html && left,
+      customDoc: html ? window.CSDemo.page(html, { kind:'project', data:{ id:p.id, title:p.title, client:p.client, year:p.year, blurb:p.blurb, image:p.image || '', tags, crew }, tok:this.tokFor('project:' + p.id) }) : '',
+      back: () => this.go(projectFrom || 'home'), backLabel: '← ' + ((SVC.find(s => s.id === projectFrom) || {}).short || 'Back') };
+  }
+  // Cart adds from a custom page: only the id and a clamped qty; price always comes from PRODUCTS.
+  addToCart(id, qty){
+    const p = PRODUCTS.find(x => x.id === id); if (!p) return;
+    const digital = !!isDigitalP(p), q = digital ? 1 : Math.min(9, Math.max(1, Math.floor(Number(qty)) || 1));
+    this.setState(s => ({ cartOpen:true, step:'cart', cart: !s.cart.some(x => x.id === id) ? [...s.cart, { id, qty:q }]
+      : digital ? s.cart : s.cart.map(x => x.id === id ? { ...x, qty: Math.min(9, x.qty + q) } : x) }));
+  }
+  // Custom-page frames: trust only which of our iframes sent it (e.source) and that frame's own data-cs-page.
+  onFrameMsg = e => {
+    const f = window.CSDemo.frameOf(e.source); if (!f || !e.data || e.data.cs !== 1) return;
+    const [kind, key] = f.dataset.csPage.split(/:(.*)/), type = e.data.type;
+    // Only the bridge knows the frame's token. Anything else posting from a public page's frame is a
+    // page it navigated to, so drop the frame (portal previews are the crew's own; just ignore those).
+    if (e.data.tok !== this.tokFor(f.dataset.csPage)) return (kind === 'product' || kind === 'project') && this.markGone(f);
+    if (type === 'height') f.style.height = window.CSDemo.frameHeight(e.data.h) + 'px';
+    // add/open need a real user gesture, judged here, not in the frame (a page can fake its own navigator).
+    // A click inside the frame also activates this window, but so do our own clicks for ~5 s (Chrome and
+    // Firefox), and then the two can't be told apart: drop it, and at most pulse our own buy button
+    // (no prompt: anything clickable here would let a spamming page turn any shop click into an add).
+    // Then at most one add per second and one open per two seconds per frame.
+    const now = Date.now(), ua = navigator.userActivation, slow = (k, ms) => { if (now - (f[k] || 0) < ms) return true; f[k] = now; return false; };
+    if (kind === 'product' && (type === 'add' || type === 'open')) {
+      if (ua && !ua.isActive) return;
+      if (ua && now - this._ownAct < ACT_MS) return type === 'add' && this.pulseBar(f);
+      // The frame must also hold focus that it got together with a gesture of its own (onBlurToFrame):
+      // a page can focus itself, and automation can grant this window gestures, but not both at once.
+      if (document.activeElement !== f || !f._csFocusOk) return;
+      if (type === 'add' && !slow('_csAddAt', 1000)) this.addToCart(key, e.data.qty);
+      else if (type === 'open' && !slow('_csOpenAt', 2000)) this.setState({ cartOpen:true, step:'cart' });
+    }
+    if (kind === 'product') {
+      if (type === 'ready') this.postCart(f);
+    } else if ((kind === 'listings' || kind === 'works') && type === 'ready') {
+      // Portal preview: a ready from an older revision of the page must not open the publish gate.
+      const l = this.state[kind].find(x => x.key === key), m = e.data.marks || {};
+      if (l && l.pageRev === e.data.rev) this.setItem(kind, key, { pageOk:true, marks:{ cart: !!m.cart, price: !!m.price } });
+    }
+  };
+  // A srcdoc frame loads once per srcdoc value. Another load with the same value means the page
+  // navigated itself (and out of its CSP), so stop trusting it and swap in a notice.
+  onFrameLoad = e => {
+    const f = e.target; if (!(f instanceof HTMLIFrameElement) || !f.dataset.csPage) return;
+    const doc = f.getAttribute('srcdoc');
+    if (f._csDoc === doc) this.markGone(f);
+    f._csDoc = doc;
+  };
+  _tok = {};
+  tokFor(k){ return this._tok[k] || (this._tok[k] = [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')); }
+  // Last trusted activation-triggering event in this document (not in any frame).
+  _ownAct = 0;
+  onOwnAct = e => { if (e.isTrusted) this._ownAct = Date.now(); };
+  // Focus moving into a frame: a click in it activates us first, so note whether it came with a fresh
+  // gesture that isn't our own. A page focusing itself gets no gesture and never qualifies.
+  // shortcut: a keyboard visitor who Tabs in (our own keydown) uses the native bar; revisit if crew need it.
+  onBlurToFrame = () => {
+    const f = document.activeElement, ua = navigator.userActivation;
+    if (f instanceof HTMLIFrameElement && f.dataset.csPage) f._csFocusOk = !ua || (ua.isActive && Date.now() - this._ownAct >= ACT_MS);
+  };
+  // Brief highlight of the native Add button, at most once per 2 s. Visual only: no state, no click target.
+  pulseBar(f){
+    const now = Date.now(), b = document.querySelector('[data-cs-bar] button'); if (!b || now - (f._csPulseAt || 0) < 2000) return;
+    f._csPulseAt = now;
+    b.animate([{ transform:'scale(1)' }, { transform:'scale(1.08)', outline:'3px solid oklch(0.8 0.17 95)' }, { transform:'scale(1)' }], { duration:600 });
+  }
+  markGone(f){ f.dataset.csGone = '1'; this.setState(s => ({ gone:{ ...s.gone, [f.dataset.csPage]:true } })); }
+  postCart(f){
+    const key = f.dataset.csPage.split(/:(.*)/)[1], cart = this.state.cart, it = cart.find(x => x.id === key);
+    f.contentWindow.postMessage({ cs:1, type:'cart', cart:{ count: cart.reduce((a, x) => a + x.qty, 0), qty: it ? it.qty : 0, inCart: !!it } }, '*');
+  }
   productVals(){
     const p = PRODUCTS.find(x => x.id === this.state.productId) || PRODUCTS[0], c = CATS[p.cat], tint = `oklch(0.76 0.17 ${c.hue})`;
     const inCart = this.state.cart.some(x => x.id === p.id), digital = !!isDigitalP(p), build = p.cat === 'build';
@@ -1535,7 +1766,12 @@ class Component extends DCLogic {
     const cur = imgs[sel], curVid = isVid(cur);
     const gallery = !imgs.length ? [2,3,4,5].map((n, i) => ({ isSlot:true, id:`prod-${p.id}-${n}`, ph:'Photo ' + n, bd: i < 3 ? '2px solid #f4f3ef' : '0' }))
       : imgs.length > 1 ? imgs.map((u, i) => ({ isImg:true, bg:bgOf(u), label: isVid(u) ? '▶ Video' : '', op: i === sel ? 1 : .5, bd: i < imgs.length - 1 ? '2px solid #f4f3ef' : '0', pick: () => this.setState({ pimg:i }) })) : [];
-    return { ...p, noPhoto: !imgs.length, photo: curVid ? '' : cur || '', photoBg: bgOf(cur), vid: curVid ? cur : '', hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: Math.min(gallery.length || 4, 6), specs,
+    // Cart state stays out of the frame's data, so adding to the cart never reloads it.
+    const html = this._pageHtml['products:' + p.id] || '', left = !!this.state.gone['product:' + p.id];
+    const customDoc = html ? window.CSDemo.page(html, { kind:'product', data:{ id:p.id, name:p.name, cat:p.cat, catLabel:c.label, price:p.price, amount:amountOf(p),
+      from:/^From/.test(p.price), digital, blurb:p.blurb, description:p.description || '', specs, images:imgs, makers:p.makers }, tok:this.tokFor('product:' + p.id) }) : '';
+    return { ...p, custom: !!html, native: !html, frameOn: !!html && !left, left: !!html && left, customDoc,
+      noPhoto: !imgs.length, photo: curVid ? '' : cur || '', photoBg: bgOf(cur), vid: curVid ? cur : '', hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: Math.min(gallery.length || 4, 6), specs,
       cta: inCart ? 'In cart ✓ — view cart' : c.cta + ' — ' + p.price, btnBg: inCart ? tint : '#f4f3ef',
       note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : p.cat === 'service' ? 'The maker will be in touch within 48 hours to arrange it.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
       add: () => inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })),
@@ -1573,7 +1809,7 @@ class Component extends DCLogic {
     };
   }
   state = { page:'home', hover:null, filter:'all', bookOpen:false, sent:false, crews:[], storeCat:'all', cart:[], cartOpen:false, step:'cart', order:null,
-    data:'loading', door:DOOR0, me:null, pf:null, pfMsg:'', photoMsg:'', listings:[], works:[], demos:[], editing:null, editingW:null, editingD:null, pimg:0 };
+    data:'loading', gone:{}, door:DOOR0, me:null, pf:null, pfMsg:'', photoMsg:'', listings:[], works:[], demos:[], editing:null, editingW:null, editingD:null, pimg:0 };
   heroRef = React.createRef();
   heroMove = (e) => { this._mx = e.clientX; this._my = e.clientY; if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = 0; const root = this.heroRef.current; if (!root) return;
@@ -1581,9 +1817,12 @@ class Component extends DCLogic {
       all.forEach(d => { const b = d.getBoundingClientRect(), dist = Math.hypot(this._mx-(b.left+b.width/2), this._my-(b.top+b.height*.55)), lim = Math.max(70, b.width*.6);
         if (dist < lim && dist/lim < bd) { bd = dist/lim; best = d; } });
       all.forEach(d => { const on = d === best ? 'on' : 'off'; if (d.getAttribute('react') !== on) d.setAttribute('react', on); }); }); };
-  componentDidMount(){ this.startWalkers(); this.loadData().then(() => this.restoreSession()); }
-  componentDidUpdate(){ this.startWalkers(); }
-  componentWillUnmount(){ this._walkGen = (this._walkGen||0) + 1; }
+  componentDidMount(){ this.startWalkers(); window.addEventListener('message', this.onFrameMsg); document.addEventListener('load', this.onFrameLoad, true);
+    ACT_EVENTS.forEach(n => window.addEventListener(n, this.onOwnAct, true)); window.addEventListener('blur', this.onBlurToFrame); this.loadData().then(() => this.restoreSession()); }
+  // DCLogic passes no prevState, so remember the last cart sent to product frames.
+  componentDidUpdate(){ this.startWalkers();
+    if (this._sentCart !== this.state.cart) { this._sentCart = this.state.cart; document.querySelectorAll('iframe[data-cs-page^="product:"]').forEach(f => this.postCart(f)); } }
+  componentWillUnmount(){ this._walkGen = (this._walkGen||0) + 1; window.removeEventListener('message', this.onFrameMsg); document.removeEventListener('load', this.onFrameLoad, true); ACT_EVENTS.forEach(n => window.removeEventListener(n, this.onOwnAct, true)); window.removeEventListener('blur', this.onBlurToFrame); }
   tagDudes(){
     const root = this.heroRef.current; if (!root) return;
     root.querySelectorAll('blocky-dude:not([prop-only])').forEach(d => { const n = d.getAttribute('name');
@@ -1660,7 +1899,8 @@ class Component extends DCLogic {
       ...p, ph: `${p.title.toLowerCase()} — project shot`,
       tagList: p.tags.map(t => ({ label: byId[t].short, tint: byId[t].tint })),
       noPhoto: !p.image, photoBg: bgOf(p.image), hasCrew: (p.crew || []).length > 0,
-      crewList: (p.crew || []).map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo) })),
+      crewList: (p.crew || []).map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo), go: e => { e.stopPropagation(); this.go('crew'); } })),
+      view: () => this.viewProject(p.id),
     }));
     const bookChips = SVC.map(s => {
       const on = this.state.crews.includes(s.id);
@@ -1685,7 +1925,8 @@ class Component extends DCLogic {
         ring: sel ? team.tint : 'transparent', lift: sel ? 'translateY(-4px)' : 'none' }; });
     return {
       crew, modalCrew,
-      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isCat: !['home','crew','about','store','product','door','portal'].includes(page), pd: this.productVals(),
+      isHome: page === 'home', isCrew: page === 'crew', isAbout: page === 'about', isStore: page === 'store', isProduct: page === 'product', isCat: !['home','crew','about','store','product','project','door','portal'].includes(page), pd: this.productVals(),
+      isProject: page === 'project', pj: this.projectVals(),
       isDoor: page === 'door', isPortal: page === 'portal' && !!meC, door: this.doorVals(), pt: this.portalVals(meC),
       goDoor, doorLabel: meC ? 'Back office' : 'Back door', doorKey: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); goDoor(); } },
       goStore: () => this.go('store'), navStore: (page === 'store' || page === 'product') ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
@@ -1699,7 +1940,7 @@ class Component extends DCLogic {
           add: e => { if (e) e.stopPropagation(); inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })); } }; }), goAbout: () => this.go('about'),
       navAbout: page === 'about' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       heroRef: this.heroRef, heroMove: this.heroMove, heroLeave: this.heroLeave, goCrew: () => this.go('crew'),
-      navSvc: ['crew','about','store','product','door','portal'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
+      navSvc: ['crew','about','store','product','project','door','portal'].includes(page) ? '#f4f3ef' : 'oklch(0.8 0.17 95)', navCrew: page === 'crew' ? 'oklch(0.8 0.17 95)' : '#f4f3ef',
       isRows: layout === 'rows', isCols: layout === 'columns',
       logoShadow, logoShadowColor: this.props.logoShadowColor ?? 'oklch(0.76 0.17 25)',
       services, cur: { ...cur, subList: cur.subs.map((l, i) => ({ label:l, n:`${cur.num}.${i+1}` })) },

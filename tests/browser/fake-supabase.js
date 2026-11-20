@@ -6,13 +6,15 @@
 
   function query(t) {
     const filters = [];
-    let single = false;
+    let single = false, cols = '';
     const q = {
-      select() { return q; },
+      select(c) { cols = c || ''; return q; },
       order() { return q; },
       eq(col, val) { filters.push([col, val]); return q; },
       maybeSingle() { single = true; return q; },
       then(ok, bad) {
+        // __fake.missingColumn mimics a column that isn't deployed yet: any select naming it errors.
+        if (F().missingColumn && cols.split(',').includes(F().missingColumn)) return Promise.resolve({ data: null, error: { message: `column ${t}.${F().missingColumn} does not exist` } }).then(ok, bad);
         let rows = ((F().tables || {})[t] || []).filter(r => filters.every(([c, v]) => r[c] === v));
         const data = single ? (rows[0] || null) : rows;
         return Promise.resolve({ data, error: null }).then(ok, bad);

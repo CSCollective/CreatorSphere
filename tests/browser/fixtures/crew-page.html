@@ -1,0 +1,13 @@
+<!doctype html>
+<html><head><style>body{margin:0;font:16px sans-serif}</style></head>
+<body>
+  <h1>Crew page</h1>
+  <p>Price: <span data-cs="price">?</span></p>
+  <button data-cs="add-to-cart" data-qty="2">Buy two</button>
+  <button id="forge" onclick="parent.postMessage(window.__m, '*')">Forge</button><!-- tests: raw message from a real key press -->
+  <div style="height:900px"></div>
+  <script>
+    document.body.dataset.name = CreatorSphere.product.name;
+    CreatorSphere.onCartChange(c => { document.body.dataset.count = c.count; });
+  </script>
+</body></html>
