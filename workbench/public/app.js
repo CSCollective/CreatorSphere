@@ -1515,7 +1515,7 @@ async function csSettingsCard(storage) {
           h("label", {}, "New PIN (leave blank to keep)", pin),
           h("div", { class: "row" }, h("button", { class: "danger", onclick: guard(async () => { if (confirm("Disconnect CreatorSphere?")) { await api("/creatorsphere", { method: "DELETE" }); await render(); } }) }, "disconnect"))]
       : [h("label", {}, "CREW", h("div", { class: "row" }, crew, crewHint)), h("label", {}, "PIN", pin)],
-    h("label", {}, "CreatorSphere folder", repo),
+    h("label", {}, "CreatorSphere site folder", repo, h("span", { class: "hint" }, "Using: " + s.repo)),
     h("label", {}, "Site address (optional)", site),
     err,
     h("div", { class: "row" }, h("span", { class: "hint grow" }, `Your PIN is kept in ${storage}. The login token stays in memory only.`), h("button", { class: "go", onclick: save }, s.connected ? "save" : "connect")));

@@ -766,7 +766,7 @@ async function listDesigns(project) {
 }
 
 // ---------- CreatorSphere: crew PIN in the keychain, login token in creatorsphere.mjs memory only ----------
-const CS_REPO_DEFAULT = path.join(os.homedir(), "Documents", "GitHub", "CreatorSphere");
+const APP_DIR = path.dirname(fileURLToPath(import.meta.url));
 const CS_PIN = "creatorsphere-pin";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const csCreds = async () => {
@@ -781,17 +781,22 @@ const csConfigure = async () => cs.configure(csCreds, {
   onReject: async () => { const cfg = await loadConfig(); if (cfg.creatorsphere) { cfg.creatorsphere.pinRejected = true; await saveConfig(cfg); } },
 });
 await csConfigure();
+{ // migrate a saved repo root (pre-monorepo) to its site folder, once, on load
+  const cfg = await loadConfig();
+  const saved = cfg.creatorsphere?.repo;
+  if (saved && cs.resolveSite(saved, APP_DIR) !== saved) { cfg.creatorsphere.repo = cs.resolveSite(saved, APP_DIR); await saveConfig(cfg); }
+}
 
 async function csRoutes(req, res, m, sub) {
   const cfg = await loadConfig();
   const c = cfg.creatorsphere || {};
   if (m === "GET" && !sub) {
     const connected = !!(c.crewId && (await getSecret(CS_PIN)));
-    return json(res, 200, { connected, pinRejected: cs.isBlocked(), crewId: c.crewId || null, crewName: c.crewName || null, repo: c.repo || CS_REPO_DEFAULT, site: c.site || "" });
+    return json(res, 200, { connected, pinRejected: cs.isBlocked(), crewId: c.crewId || null, crewName: c.crewName || null, repo: cs.resolveSite(c.repo, APP_DIR), site: c.site || "" });
   }
   if (m === "GET" && sub === "crew") return json(res, 200, await cs.listCrew());
   if (m === "GET" && sub === "items") return json(res, 200, await cs.items());
-  if (m === "GET" && sub === "contract") return json(res, 200, { text: await cs.readContract(c.repo || CS_REPO_DEFAULT) });
+  if (m === "GET" && sub === "contract") return json(res, 200, { text: await cs.readContract(cs.resolveSite(c.repo, APP_DIR)) });
   if (m === "PUT" && !sub) {
     const body = await readBody(req);
     const crewId = String(body.crewId || "");
@@ -827,7 +832,7 @@ async function csRoutes(req, res, m, sub) {
     const { project, url, board } = await readBody(req);
     const clean = cs.artifactUrl(url);
     const cwd = await projectDir(project);
-    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: c.repo || CS_REPO_DEFAULT }));
+    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: cs.resolveSite(c.repo, APP_DIR) }));
   }
   if (m === "POST" && sub === "publish") {
     const { project, app, file, target } = await readBody(req);

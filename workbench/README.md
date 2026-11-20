@@ -4,7 +4,7 @@ A local, browser-based workbench that drives your Claude subscription through th
 
 ## Run it (Mac or Windows)
 1. Install Node 20+ and Git. Install Claude Code: `npm i -g @anthropic-ai/claude-code`, then run `claude` once and log in.
-2. In this folder: `node server.mjs`
+2. In this folder: `node server.mjs` (from the CreatorSphere repo: `cd workbench && node server.mjs`)
 3. Open http://localhost:4777
 
 Tests: `node --test tests/*.test.mjs` (Node 22+; no packages).

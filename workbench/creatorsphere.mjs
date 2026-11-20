@@ -4,9 +4,20 @@
 // (the tests use a local fake).
 
 import fs from "node:fs/promises";
+import { existsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
+
+// The site folder: a saved site folder, a saved repo root (pre-monorepo setting), or ../site next to workbench.
+export function resolveSite(saved, appDir) {
+  if (saved && existsSync(path.join(saved, "support.js"))) return saved;
+  if (saved && existsSync(path.join(saved, "site", "support.js"))) return path.join(saved, "site");
+  const mono = path.resolve(appDir, "..", "site");
+  if (existsSync(path.join(mono, "support.js"))) return mono;
+  return saved || path.join(os.homedir(), "Documents", "GitHub", "CreatorSphere", "site");
+}
 
 export const BASE = process.env.CREATORSPHERE_URL || "https://emhtpgfgmtbmscwvpzqq.supabase.co";
 export const KEY = "sb_publishable_jbkJ6iDiIE1ZjzOzbarwtg_83tHRXAs";
