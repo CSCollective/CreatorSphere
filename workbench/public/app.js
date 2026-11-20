@@ -1640,12 +1640,18 @@ function openItemEditor(kind, row, cat) {
 }
 
 async function viewDemos(main) {
-  const cat = await csCatalog(main, "Demos", "Client demos on CreatorSphere. Link one to a portfolio entry, or leave it standalone; links show only here and in the crew portal.");
+  const cat = await csCatalog(main, "Demos", "Client demos on CreatorSphere. Link one to a portfolio entry, or leave it standalone; links show here in Workbench.");
   if (!cat) return;
   const box = main.firstChild;
   if (!cat.demos) { box.append(h("p", { class: "err" }, "Demos aren't available on CreatorSphere yet.")); return; }
   const projects = cat.projects || [];
+  // Before 0009 the demo rows have no project_id key at all.
+  const noLink = (cat.demos.length > 0 && cat.demos.every((x) => !("project_id" in x))) || sessionStorage.noLink0009 === "1";
   const act = (action, id, arg) => guard(async () => { await api("/creatorsphere/demo", { method: "POST", body: { action, id, arg } }); await render(); });
+  const linkAct = (id, sel, old) => async () => {
+    try { await api("/creatorsphere/demo", { method: "POST", body: { action: "link", id, arg: sel.value || null } }); await render(); }
+    catch (e) { sel.value = old; toast(e.message); if (/migration 0009/.test(e.message)) { sessionStorage.noLink0009 = "1"; await render(); } }
+  };
   const entrySelect = (value, onchange) => h("select", { onchange }, h("option", { value: "" }, "standalone"),
     projects.map((p) => h("option", { value: p.id, selected: p.id === value }, p.title)));
   // New demo
@@ -1657,12 +1663,13 @@ async function viewDemos(main) {
     msg.textContent = "";
     const f = await pickFile(".html,.htm,text/html"); if (!f) return;
     try {
-      await csUpload(`demo-upload?title=${enc(title.value.trim())}&emails=${enc(emails.value)}&project_id=${enc(entry.value)}`, f);
-      toast("Demo published"); await render();
+      const r = await csUpload(`demo-upload?title=${enc(title.value.trim())}&emails=${enc(emails.value)}&project_id=${enc(entry.value)}`, f);
+      toast("Demo published"); for (const w of r?.warnings || []) toast(w);
+      await render();
     } catch (e) { msg.textContent = e.message; }
   };
   box.append(h("div", { class: "card", style: "display:flex;flex-direction:column;gap:8px;margin-top:14px" }, h("div", { class: "lbl", style: "margin:0" }, "+ new demo"),
-    h("div", { class: "row" }, h("label", { class: "grow" }, "Title", title), h("label", { class: "grow" }, "For", entry)),
+    h("div", { class: "row" }, h("label", { class: "grow" }, "Title", title), noLink ? h("span", { class: "hint grow" }, "Linking needs migration 0009.") : h("label", { class: "grow" }, "For", entry)),
     h("label", {}, "Share with (optional)", emails), msg,
     h("div", { class: "row", style: "justify-content:flex-end" }, h("button", { class: "go", onclick: create }, "pick .html and publish"))));
   const when = (t) => (t ? new Date(t).toLocaleString() : "");
@@ -1678,7 +1685,7 @@ async function viewDemos(main) {
       h("div", {}, h("div", { class: "lbl" }, "Views"), (dm.views || []).length
         ? h("div", { class: "hint mono" }, dm.views.slice(0, 5).map((v) => h("div", {}, `${v.email} · ${when(v.at)}`)))
         : h("span", { class: "hint" }, "No views yet.")),
-      h("div", { class: "row" }, h("label", { class: "grow" }, "Link to", entrySelect(dm.project_id || "", (e) => act("link", dm.id, e.target.value || null)())),
+      h("div", { class: "row" }, noLink ? h("span", { class: "hint grow" }, "Linking needs migration 0009.") : h("label", { class: "grow" }, "Link to", entrySelect(dm.project_id || "", (e) => linkAct(dm.id, e.target, dm.project_id || "")())),
         h("button", { class: "danger", style: "align-self:flex-end", onclick: () => confirm(`Revoke "${dm.title}"? Clients lose access and this can't be undone.`) && act("revoke", dm.id)() }, "revoke")));
   };
   box.append(cat.demos.length ? h("div", { class: "grid", style: "margin-top:14px;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))" }, cat.demos.map(card))

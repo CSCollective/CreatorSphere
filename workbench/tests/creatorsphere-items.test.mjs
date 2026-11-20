@@ -139,3 +139,21 @@ test("demoAction rejects unknown actions", async () => {
   await assert.rejects(cs.demoAction("delete", "d1"), (e) => e.status === 400 && e.message === "Unknown demo action.");
   assert.equal(fake.calls.length, 0);
 });
+
+test("link without 0009 says so", async () => {
+  fake.state.forced.crew_link_demo = { ok: false, error: "x", message: "Could not find the function public.crew_link_demo(p_id, p_project_id, p_token) in the schema cache" };
+  await assert.rejects(cs.demoAction("link", "d1", "j1"), (e) => e.status === 409 && e.message === "Linking needs migration 0009.");
+});
+
+test("new linked demo warns when live ignores project_id (no 0009)", async () => {
+  fake.state.projects = [loop()];
+  fake.state.forced.crew_save_demo = { ok: true, demo: { id: "d9", title: "T", shares: [] } };
+  const r = await cs.publish(Buffer.from("<p>x</p>"), { kind: "demo", id: null, title: "T", project_id: "j1" });
+  assert.ok(r.warnings.some((w) => /migration 0009/.test(w)));
+});
+
+test("service category refusal maps to migration 0008", async () => {
+  fake.state.forced.crew_save_product = { ok: false, error: "invalid", message: "Pick a category." };
+  await assert.rejects(cs.saveItem("product", null, { name: "x", cat: "service" }), (e) => e.message === "Needs migration 0008 (services).");
+  await assert.rejects(cs.saveItem("product", null, { name: "x", cat: "print" }), (e) => e.message === "Pick a category.");
+});

@@ -169,7 +169,13 @@ export async function saveItem(kind, id, data, publish) {
     body = { p_id: row.id, p_data: { ...keep, ...picked }, p_publish: publish ?? row.published };
   } else body = { p_id: null, p_data: picked, p_publish: !!publish };
   const k = PAGE[kind];
-  const { custom_html, ...saved } = (await crewRpc(k.save, body))[k.out] || {};
+  let r;
+  try { r = await crewRpc(k.save, body); } catch (e) {
+    // Before 0008 the save only knows the old categories and refuses `service`.
+    if (kind === "product" && picked.cat === "service" && /pick a category/i.test(e.message)) throw err(400, "Needs migration 0008 (services).");
+    throw e;
+  }
+  const { custom_html, ...saved } = r[k.out] || {};
   return { ...saved, has_page: !!custom_html };
 }
 
@@ -200,6 +206,7 @@ export async function uploadImage(kind, jpg) {
   return `${BASE}/storage/v1/object/public/media/${p}`;
 }
 
+export const NEED_0009 = "Linking needs migration 0009.";
 const DEMO_ACTIONS = {
   share: (id, a) => ["crew_share_demo", { p_id: id, p_email: a }],
   unshare: (id, a) => ["crew_unshare_demo", { p_id: id, p_email: a }],
@@ -209,7 +216,12 @@ const DEMO_ACTIONS = {
 export async function demoAction(action, id, arg) {
   if (!Object.hasOwn(DEMO_ACTIONS, action)) throw err(400, "Unknown demo action.");
   const [fn, args] = DEMO_ACTIONS[action](String(id || ""), arg == null ? null : String(arg));
-  return (await crewRpc(fn, args)).demo;
+  try {
+    return (await crewRpc(fn, args)).demo;
+  } catch (e) {
+    if (action === "link" && /could not find the function|schema cache|does not exist|project_id/i.test(e.message)) throw err(409, NEED_0009);
+    throw e;
+  }
 }
 
 export function warnings(html) {
@@ -269,7 +281,10 @@ async function publishDemo(html, target) {
       throw err(400, `Saved the demo, but sharing with ${email} failed: ${e.message}`);
     }
   }
-  return { kind: "demo", id: demo.id, title: demo.title, shares, warnings: warnings(html.toString("utf8")) };
+  const w = warnings(html.toString("utf8"));
+  // Before 0009 the save ignores project_id and the demo comes back without it.
+  if (link.project_id && demo.project_id !== link.project_id) w.push(NEED_0009 + " The demo was saved unlinked.");
+  return { kind: "demo", id: demo.id, title: demo.title, shares, warnings: w };
 }
 
 // ---------------------------------------------------------------- contract
