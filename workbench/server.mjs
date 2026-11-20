@@ -9,7 +9,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
-import { templates } from "./templates.mjs";
+import { templates, renderTemplate } from "./templates.mjs";
 import * as integ from "./integrations.mjs";
 import { getSecret, setSecret, deleteSecret } from "./secrets.mjs";
 import * as cs from "./creatorsphere.mjs";
@@ -223,18 +223,41 @@ async function listProjects() {
   return Promise.all([...m.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([n, d]) => summarise(n, d)));
 }
 
-async function createProject({ name, template }) {
+async function siteDir() {
+  return cs.resolveSite((await loadConfig()).creatorsphere?.repo, APP_DIR);
+}
+
+// A cs-* template needs the CreatorSphere item it publishes to: an existing id, or a fresh draft.
+async function linkItem(t, link) {
+  const what = t.kind === "product" ? "listing" : "portfolio entry";
+  if (!link || link.kind !== t.kind) throw httpError(400, `That template links a ${what}.`);
+  return link;
+}
+
+async function createProject({ name, template, creatorsphere: link }) {
   if (!safeName(name)) throw httpError(400, "Name: letters, numbers, . _ - only");
   const dir = path.join(ROOT, name);
   if (exists(dir) || (await allProjects()).has(name)) throw httpError(409, "A project with that name already exists");
   const t = templates[template];
   if (!t) throw httpError(400, "Unknown template");
-  for (const [rel, content] of Object.entries(t.files)) {
+  let csId;
+  if (t.kind) {
+    link = await linkItem(t, link);
+    if (link.draft) csId = (await cs.saveItem(t.kind, null, t.kind === "product" ? { name } : { title: name }, false)).id;
+    else {
+      const cat = await cs.catalog();
+      if (!(cat[t.kind === "product" ? "products" : "projects"] || []).some((x) => x.id === link.id)) throw httpError(404, "That item isn't yours.");
+      csId = link.id;
+    }
+  }
+  const files = renderTemplate(template, { name, csId });
+  for (const [rel, content] of Object.entries(files)) {
     const file = path.join(dir, rel);
     await fs.mkdir(path.dirname(file), { recursive: true });
-    await fs.writeFile(file, content.replaceAll("{{name}}", name));
+    await fs.writeFile(file, content);
   }
   await fs.mkdir(path.join(dir, ".claude", "agents"), { recursive: true });
+  if (t.kind) await cs.syncContract(dir, await siteDir());
   await git(dir, ["init", "-b", "main"]);
   await git(dir, ["add", "-A"]);
   await git(dir, ["commit", "-m", `Initial commit from ${template} template`]);
@@ -265,6 +288,7 @@ async function removeProject(name) {
 
 async function overview(name) {
   const dir = await projectDir(name);
+  const contract = await cs.syncContract(dir, await siteDir()); // each time a project opens
   const stack = await detectStack(dir);
   const claudeMd = exists(path.join(dir, "CLAUDE.md"));
   const log = exists(path.join(dir, ".git")) ? (await git(dir, ["log", "-1", "--format=%cr"])).out.trim() : "";
@@ -272,7 +296,7 @@ async function overview(name) {
   return {
     name, path: dir, stack, claudeMd, files: await countFiles(dir), lastCommit: log, branches,
     tree: await tree(dir, 2), preview: await previewPlan(dir, stack),
-    agents: (await listAgents(name)).length, skills: (await listSkills(name)).length,
+    contract, agents: (await listAgents(name)).length, skills: (await listSkills(name)).length,
   };
 }
 
@@ -1008,7 +1032,7 @@ const server = http.createServer(async (req, res) => {
     if (parts[0] === "api") {
       const [, a, p, b, c] = parts;
       if (m === "GET" && a === "system") return json(res, 200, await systemCheck());
-      if (m === "GET" && a === "templates") return json(res, 200, Object.entries(templates).map(([id, t]) => ({ id, label: t.label })));
+      if (m === "GET" && a === "templates") return json(res, 200, Object.entries(templates).map(([id, t]) => ({ id, label: t.label, group: t.group, kind: t.kind })));
       if (a === "projects" && !p) {
         if (m === "GET") return json(res, 200, await listProjects());
         if (m === "POST") return json(res, 201, await createProject(await readBody(req)));
@@ -1086,6 +1110,13 @@ const server = http.createServer(async (req, res) => {
       const dir = await projectDir(parts[1]);
       // Sandboxed (opaque origin) so a project's own page can never call the workbench API.
       return await serveFile(res, dir, parts.slice(2).join("/"), { "cache-control": "no-store", "access-control-allow-origin": "*", "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads" });
+    }
+    // The shop's own frame runtime, for the shop-frame preview (public/cs-frame.html).
+    if (m === "GET" && parts[0] === "cs" && parts[1] === "demo-frame.js" && !parts[2]) {
+      const dir = await siteDir();
+      let js; try { js = await fs.readFile(path.join(dir, "demo-frame.js")); } catch { throw httpError(404, `Can't find demo-frame.js in ${dir}. Set the CreatorSphere site folder in Settings.`); }
+      res.writeHead(200, { "content-type": "text/javascript; charset=utf-8", "cache-control": "no-store" });
+      return res.end(js);
     }
     // Designs Claude wrote: /d/<project>/<file>. Sandboxed so a design can never reach the workbench API.
     if (parts[0] === "d" && parts[1]) {

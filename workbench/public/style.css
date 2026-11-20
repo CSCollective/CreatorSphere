@@ -342,3 +342,4 @@ label .hint{font-weight:400;letter-spacing:0;text-transform:none;font-family:var
 /* Products editor checkboxes read as body text in every look (beats the theme label rule's specificity). */
 :root label.check.check{flex-direction:row;align-items:center;gap:6px;font:13px/1.4 var(--font,inherit);color:var(--text);letter-spacing:0;text-transform:none}
 :root label.check input{width:auto;min-height:0}
+.tpl+.tpl,details .tpl{margin-top:8px}

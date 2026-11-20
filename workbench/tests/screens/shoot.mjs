@@ -52,7 +52,7 @@ try {
   if (theme) await ctx.addInitScript((t) => { localStorage.setItem("theme", t); localStorage.setItem("lookV", "cs1"); }, theme);
   const page = await ctx.newPage();
   const errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("pageerror", (e) => errors.push(e.message + " @" + (e.stack || "").split("\n")[1]));
   const settle = async () => { await page.waitForLoadState("networkidle"); await page.waitForTimeout(300); };
   let nav = 0; // a new query string forces a full load, so dialogs and drawers from the last panel are gone
   const open = async (hash) => { await page.goto(`${BASE}/?n=${++nav}${hash}`); await settle(); };
@@ -77,6 +77,21 @@ try {
     "product-edit": async () => { await open("#/products"); await page.locator(".proj-card", { hasText: "Monitor riser" }).click(); await settle(); },
     "portfolio-edit": async () => { await open("#/products"); await page.locator(".proj-card", { hasText: "Acme storefront" }).click(); await settle(); },
     demos: () => open("#/demos"),
+    "new-cs-project": async () => { await open("#/"); await press(page.locator('button[title="New project or open a folder"]')); await press(page.getByRole("button", { name: /new project from a template/ })); await press(page.locator("dialog .tpl button", { hasText: "Portfolio page" })); await page.locator("dialog select").waitFor(); await press(page.locator("dialog .tpl button", { hasText: "Product listing page" })); await page.locator("dialog select").waitFor(); await settle(); },
+    "cs-frame": async () => {
+      const r = await post("/projects", { name: "listing", template: "cs-listing", creatorsphere: { kind: "product", id: "riser-1" } });
+      if (!r.ok) throw new Error("create failed: " + (await r.text()));
+      const status = async () => { await open("#/p/listing"); await page.getByRole("button", { name: "Preview", exact: true }).click(); await settle();
+        const fr = page.frameLocator("iframe.frame"); await fr.locator("#st").waitFor(); await page.waitForTimeout(1200); return (await fr.locator("#st").textContent()).trim(); };
+      const ok = await status();
+      if (args.includes("--assert") && ok !== "Contract OK: price ✓ add-to-cart ✓") throw new Error("cs-frame status: " + ok);
+      await page.screenshot({ path: path.join(OUT, "cs-frame.png") });
+      const f = path.join(home, "ClaudeWorkbench/projects/listing/index.html");
+      await fs.writeFile(f, (await fs.readFile(f, "utf8")).replace(' data-cs="price"', ""));
+      const bad = await status();
+      if (args.includes("--assert") && bad !== "Contract: missing price") throw new Error("cs-frame status after strip: " + bad);
+      await page.screenshot({ path: path.join(OUT, "cs-frame-missing.png") });
+    },
     "look-menu": async () => { await open("#/"); await page.locator("#sidebar select").focus(); await settle(); },
   };
 

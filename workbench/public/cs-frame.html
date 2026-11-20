@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shop frame</title>
+<style>
+body{margin:0;font:13px/1.4 system-ui,sans-serif;background:#f4f3ef;color:#111}
+#st{padding:6px 12px;font:500 12px/1.4 ui-monospace,monospace;background:#fff;border-bottom:2px solid #111;position:sticky;top:0;z-index:2}
+#st.err{color:#b00020}
+iframe{display:block;width:100%;border:0;background:#fff;height:200px}
+#bar{display:none;position:sticky;bottom:0;padding:12px;background:#111;color:#f4f3ef;font-weight:700;letter-spacing:.04em}
+</style>
+</head>
+<body>
+<div id="st">Loading…</div>
+<div id="host"></div>
+<div id="bar"></div>
+<script src="/cs/demo-frame.js"></script>
+<script src="cs-frame.js"></script>
+</body>
+</html>

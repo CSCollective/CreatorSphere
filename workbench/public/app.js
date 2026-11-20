@@ -517,18 +517,51 @@ function openNewDialog() {
   let tpl = state.templates[0]?.id;
   const err = h("p", { class: "err" });
   const name = h("input", { placeholder: "my-app", pattern: "[a-zA-Z0-9][a-zA-Z0-9._-]*", required: true });
-  const grid = h("div", { class: "tpl" });
-  const draw = () => grid.replaceChildren(...state.templates.map((t) => h("button", { type: "button", class: t.id === tpl ? "on" : "", onclick: () => { tpl = t.id; draw(); } }, t.label)));
+  const start = h("div", { class: "tpl" }), more = h("div", { class: "tpl" });
+  const linkBox = h("div", {});
+  const create = h("button", { class: "go", type: "button" }, "Create");
+  let link = null; // { select } while a cs-* template is picked, null otherwise
+  const cur = () => state.templates.find((t) => t.id === tpl);
+  const btn = (t) => h("button", { type: "button", class: t.id === tpl ? "on" : "", onclick: () => { tpl = t.id; draw(); } }, t.label);
+  async function drawLink() {
+    const t = cur(); link = null; create.disabled = false;
+    if (!t?.kind) return linkBox.replaceChildren();
+    const mine = ++drawLink.n;
+    linkBox.replaceChildren(h("p", { class: "hint" }, "Loading your CreatorSphere items…"));
+    try {
+      if (!(await api("/creatorsphere")).connected) throw new Error("not connected");
+      const cat = await api("/creatorsphere/catalog");
+      if (mine !== drawLink.n) return;
+      const rows = (t.kind === "product" ? cat.products : cat.projects) || [];
+      const select = h("select", {}, h("option", { value: "" }, t.kind === "product" ? "New draft listing" : "New draft portfolio entry"),
+        rows.map((x) => h("option", { value: x.id }, x.name || x.title)));
+      link = { select };
+      linkBox.replaceChildren(h("label", {}, "LINK TO", select), h("p", { class: "hint" }, "Publishing from this project goes to the item you pick here."));
+    } catch (e) {
+      if (mine !== drawLink.n) return;
+      create.disabled = true;
+      linkBox.replaceChildren(h("p", { class: "hint" }, e.message === "not connected" ? "Connect CreatorSphere in Settings first." : e.message));
+    }
+  }
+  drawLink.n = 0;
+  const draw = () => {
+    start.replaceChildren(...state.templates.filter((t) => t.group !== "more").map(btn));
+    more.replaceChildren(...state.templates.filter((t) => t.group === "more").map(btn));
+    drawLink();
+  };
   draw();
+  create.onclick = async () => {
+    try {
+      const t = cur(), body = { name: name.value.trim(), template: tpl };
+      if (t?.kind) body.creatorsphere = link.select.value ? { kind: t.kind, id: link.select.value } : { kind: t.kind, draft: true };
+      const p = await api("/projects", { method: "POST", body }); dlg.close(); go(p.name, "chat");
+    } catch (e) { err.textContent = e.message; }
+  };
   const dlg = h("dialog", {}, h("h2", {}, "New project"),
     h("form", { method: "dialog", style: "display:flex;flex-direction:column;gap:12px;margin-top:12px", onsubmit: (e) => e.preventDefault() },
-      h("label", {}, "NAME", name), h("label", {}, "TEMPLATE", grid), err,
+      h("label", {}, "NAME", name), h("label", {}, "TEMPLATE", start), h("details", {}, h("summary", { class: "hint" }, "More templates"), more), linkBox, err,
       h("div", { class: "row", style: "justify-content:flex-end" },
-        h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"),
-        h("button", { class: "go", type: "button", onclick: async () => {
-          try { const p = await api("/projects", { method: "POST", body: { name: name.value.trim(), template: tpl } }); dlg.close(); go(p.name, "chat"); }
-          catch (e) { err.textContent = e.message; }
-        } }, "Create"))));
+        h("button", { type: "button", onclick: () => dlg.close() }, "Cancel"), create)));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg); dlg.showModal(); name.focus();
 }
@@ -621,11 +654,15 @@ function previewPane(proj, toAndroid) {
       r.errors.length && h("button", { class: "ai sm", onclick: () => { draft(proj.name, "The web preview of this app is blank. Browser console errors:\n" + r.errors.join("\n") + "\nIf it can run on web, fix it; if it is native-only, tell me what to change or how to preview it instead."); toast("Added to the chat box."); } }, "✦ ask Claude to fix"));
   });
   const devs = h("div", { class: "tabs" });
-  const drawDevs = () => devs.replaceChildren(...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
+  let csLink = null, shop = store.get("shop", "1") !== "0";
+  const shopUrl = () => csLink && shop ? `cs-frame.html?p=${enc(proj.name)}&f=index.html&kind=${csLink.kind}&id=${enc(csLink.id)}` : null;
+  const drawDevs = () => devs.replaceChildren(csLink && h("button", { class: "tab" + (shop ? " on" : ""), title: "Show the page inside the real CreatorSphere shop frame", onclick: () => { shop = !shop; store.set("shop", shop ? "1" : "0"); drawDevs(); drawFrame(); } }, "shop frame"), ...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
     device !== "desktop" && h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate"));
+  let linksLoaded = false; // a linked project must not flash its raw page before the shop frame is known
   const drawFrame = () => {
-    frameWrap.replaceChildren(url
-      ? h("iframe", { class: "frame " + device + (landscape && device !== "desktop" ? " land" : ""), src: url, title: "Live preview" })
+    if (!linksLoaded) return;
+    frameWrap.replaceChildren(url || shopUrl()
+      ? h("iframe", { class: "frame " + device + (landscape && device !== "desktop" ? " land" : ""), src: shopUrl() || url, title: "Live preview" })
       : h("div", { class: "card hint", style: "text-align:center;padding:40px 16px" }, running ? "Starting… the first run can take a minute while the project builds." : "Preview is stopped. Press “start preview”."));
   };
   const apply = (s) => {
@@ -652,6 +689,7 @@ function previewPane(proj, toAndroid) {
   startBtn.onclick = guard(async () => { apply(await api(`/projects/${proj.name}/preview/start`, { method: "POST", body: {} })); startPolling(poll); });
   stopBtn.onclick = guard(async () => { await api(`/projects/${proj.name}/preview/stop`, { method: "POST", body: {} }); url = null; await poll(); });
   reload.onclick = () => { const f = $("iframe.frame"); if (f) f.src = f.src; };
+  api(`/projects/${enc(proj.name)}/links`).then((l) => { csLink = l.creatorsphere || null; }).catch(() => {}).finally(() => { linksLoaded = true; drawDevs(); drawFrame(); });
   drawDevs(); drawFrame(); poll().then(() => { if (running) startPolling(poll); });
   return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
     h("div", { class: "row" }, startBtn, stopBtn, reload, openTab, h("button", { title: "Open the page in a hidden browser and report errors", onclick: runCheck }, "check for errors")), errBox, checkBox, urlLine, frameWrap,
@@ -716,7 +754,13 @@ async function openPublish(proj, app, file) {
   src.onchange = () => { importSlot.style.display = src.value === "artifact" ? "flex" : "none"; go.disabled = src.value === "artifact"; };
 
   const opt = (v, t) => h("option", { value: v }, t);
-  const target = h("select", {}, items.demos ? opt("new", "New demo") : h("option", { value: "", disabled: true }, "Demos aren't available yet"),
+  const link = (await api(`/projects/${enc(proj.name)}/links`).catch(() => ({}))).creatorsphere;
+  const linked = link && (link.kind === "product" ? items.products : items.projects)?.find((x) => x.id === link.id);
+  // A linked project publishes to its own item only: no picker over other listings or entries.
+  const target = linked ? h("select", {}, items.demos ? opt("new", "New demo") : null,
+    items.demos?.length > 0 && h("optgroup", { label: "Demos" }, items.demos.map((d) => opt("demo:" + d.id, d.title))),
+    opt(link.kind + ":" + link.id, link.kind === "product" ? "This listing page" : "This portfolio page"))
+  : h("select", {}, items.demos ? opt("new", "New demo") : h("option", { value: "", disabled: true }, "Demos aren't available yet"),
     items.demos?.length > 0 && h("optgroup", { label: "Demos" }, items.demos.map((d) => opt("demo:" + d.id, d.title))),
     items.products?.length > 0 && h("optgroup", { label: "Listing pages" }, items.products.map((p) => opt("product:" + p.id, p.name))),
     items.projects?.length > 0 && h("optgroup", { label: "Project pages" }, items.projects.map((p) => opt("project:" + p.id, p.title))));
@@ -726,7 +770,8 @@ async function openPublish(proj, app, file) {
   const titleRow = h("label", {}, "Title", title);
   const emailRow = h("label", {}, "Share with (emails, one per line or comma-separated)", emails);
   const sync = () => { const v = target.value; titleRow.style.display = v === "new" ? "" : "none"; emailRow.style.display = v === "new" || v.startsWith("demo:") ? "" : "none"; };
-  if (!target.value) target.value = target.querySelector("option:not([disabled])")?.value || "";
+  if (linked) target.value = link.kind + ":" + link.id;
+  else if (!target.value) target.value = target.querySelector("option:not([disabled])")?.value || "";
   target.onchange = sync; sync();
 
   const go = h("button", { class: "go", type: "button" }, "publish");
@@ -734,7 +779,7 @@ async function openPublish(proj, app, file) {
     const x = sources[Number(src.value)];
     const [kind, id] = target.value === "new" ? ["demo", null] : target.value.split(/:(.*)/s);
     const t = { kind, id };
-    if (kind === "demo") { t.emails = emails.value.split(/[\n,]/).map((e) => e.trim()).filter(Boolean); if (!id) t.title = title.value.trim(); }
+    if (kind === "demo") { t.emails = emails.value.split(/[\n,]/).map((e) => e.trim()).filter(Boolean); if (!id) { t.title = title.value.trim(); if (linked && link.kind === "project") t.project_id = link.id; } }
     go.disabled = true; out.replaceChildren(h("p", { class: "hint" }, "Publishing…"));
     try {
       const r = await api("/creatorsphere/publish", { method: "POST", body: { project: proj.name, app: x.app, file: x.file, target: t } });
