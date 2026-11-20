@@ -52,7 +52,7 @@ test("imports the interactive board, inlining support.js and every blob", async 
   assert.ok(!existsSync(path.join(cwd, ".workbench-import")), "temp dir removed");
   const ps = await prompts();
   assert.equal(ps.length, 3);
-  assert.deepEqual(ps[0].argv, ["-p", ...cs.IMPORT_ARGS]);
+  assert.deepEqual(ps[0].argv, ["-p", "--model", "haiku", ...cs.IMPORT_ARGS]);
   assert.ok(!ps.some((p) => /index\.html"|artifact-type\/|SKILL\.md"/.test(p.prompt.split("Never read")[0])));
   assert.match(ps[2].prompt, new RegExp(`path set to the id: ${A}, ${B}`));
 });
@@ -139,4 +139,16 @@ test("an import over 10 MB is refused with the publish message", async () => {
   await fixture(two, `<p>${"x".repeat(10485760)}</p>`);
   await assert.rejects(go({ board: "App.dc.html" }), (e) => e.status === 400 && e.message === "Demos are 10 MB max.");
   assert.ok(!existsSync(path.join(cwd, "design", "app.html")));
+});
+
+test("import passes the fetch model, honours an override, validates it", async () => {
+  await fixture(two);
+  const last = async () => (await prompts()).pop().argv;
+  const model = (a) => a[a.indexOf("--model") + 1];
+  await go();
+  assert.equal(model(await last()), "haiku");
+  await go({ model: "sonnet" });
+  assert.equal(model(await last()), "sonnet");
+  await go({ model: "bad;" });
+  assert.equal(model(await last()), "haiku");
 });

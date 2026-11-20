@@ -14,6 +14,7 @@ import * as integ from "./integrations.mjs";
 import { getSecret, setSecret, deleteSecret } from "./secrets.mjs";
 import * as cs from "./creatorsphere.mjs";
 import * as db from "./db.mjs";
+import { JOB_CLASSES, MODEL_TABLE, validModel, modelFor, resolveModel, spawnClaude } from "./models.mjs";
 import * as dg from "./diagrams.mjs";
 import * as droid from "./android.mjs";
 import { backend as secretBackend } from "./secrets.mjs";
@@ -582,7 +583,7 @@ async function gitLog(project) {
 }
 
 // ---------- chat: stream the claude CLI as server-sent events ----------
-async function chat(req, res, { project, prompt, sessionId, agent, permissionMode, app, chatId: cid, model, effort, web, maxTurns }) {
+async function chat(req, res, { project, prompt, sessionId, agent, permissionMode, app, chatId: cid, model, job, effort, web, maxTurns }) {
   let rec = null;
   if (cid) {
     if (!chatId(cid)) throw httpError(400, "Bad chat id");
@@ -598,7 +599,8 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
 
   const args = ["-p", "--output-format", "stream-json", "--verbose", "--include-partial-messages", "--permission-mode", mode];
   // Only validated values reach the command line (claude is spawned with a shell on Windows).
-  if (typeof model === "string" && /^(opus|sonnet|haiku|fable|claude-[a-z0-9.-]{3,40})$/.test(model)) args.push("--model", model);
+  const jobClass = JOB_CLASSES.includes(job) ? job : mode === "plan" ? "plan" : "build";
+  args.push("--model", resolveModel({ explicit: model, job: jobClass, cfg: await loadConfig() }));
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
   args.push("--allowedTools", "WebSearch,WebFetch"); // web search and fetch are always allowed
   if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
@@ -633,7 +635,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   const send = (obj) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
 
   // shell is needed on Windows because `claude` is a .cmd shim; the prompt goes via stdin, never the command line.
-  const child = spawn(CLAUDE_BIN, args, { cwd, shell: WIN, windowsHide: true });
+  const child = spawnClaude(CLAUDE_BIN, args, { cwd, shell: WIN, windowsHide: true });
   child.stdin.on("error", () => {});
   child.stdin.end(finalPrompt);
 
@@ -873,7 +875,7 @@ async function csRoutes(req, res, m, sub, url) {
     const { project, url, board } = await readBody(req);
     const clean = cs.artifactUrl(url);
     const cwd = await projectDir(project);
-    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: cs.resolveSite(c.repo, APP_DIR) }));
+    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: cs.resolveSite(c.repo, APP_DIR), model: modelFor("fetch", await loadConfig()) }));
   }
   if (m === "POST" && sub === "publish") {
     const { project, app, file, target } = await readBody(req);

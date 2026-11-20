@@ -8,7 +8,7 @@ import { existsSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawnClaude, validModel, modelFor } from "./models.mjs";
 
 // The site folder: a saved site folder, a saved repo root (pre-monorepo setting), or ../site next to workbench.
 export function resolveSite(saved, appDir) {
@@ -365,10 +365,11 @@ export function buildBoard(html, blobs, supportJs) {
   return html;
 }
 
-function claudePass({ bin, shell, cwd, timeoutMs }, prompt) {
+// The model comes from the caller (a job class in models.mjs), never from the arg lists.
+export function claudePass({ bin, shell, cwd, timeoutMs, model, args = IMPORT_ARGS }, prompt) {
   return new Promise((resolve, reject) => {
     let child;
-    try { child = spawn(bin, ["-p", ...IMPORT_ARGS], { cwd, shell, windowsHide: true }); } catch (e) { return reject(new Error(e.message)); }
+    try { child = spawnClaude(bin, ["-p", "--model", validModel(model) || modelFor("fetch"), ...args], { cwd, shell, windowsHide: true }); } catch (e) { return reject(new Error(e.message)); }
     let out = "", done = false;
     const finish = (e, v) => { if (done) return; done = true; clearTimeout(timer); e ? reject(e) : resolve(v); };
     const timer = setTimeout(() => { child.kill("SIGKILL"); finish(new Error("timed out")); }, timeoutMs);
@@ -391,7 +392,7 @@ function claudePass({ bin, shell, cwd, timeoutMs }, prompt) {
 // One import step. Without `board` it reads canvas.json first and may return
 // { boards } for the user to pick; then call again with that board.
 // Success: { file: "design/<slug>.html" }. Any failure: 422 with IMPORT_FALLBACK.
-export async function importArtifact({ bin, shell, cwd, url, board, repo, timeoutMs = 180000 }) {
+export async function importArtifact({ bin, shell, cwd, url, board, repo, timeoutMs = 180000, model }) {
   url = artifactUrl(url);
   const tmp = path.join(cwd, ".workbench-import", crypto.randomBytes(8).toString("hex"));
   try {
@@ -399,7 +400,7 @@ export async function importArtifact({ bin, shell, cwd, url, board, repo, timeou
     const support = await fs.readFile(path.join(repo, "support.js"), "utf8").catch(() => { throw new Error(`support.js not found in ${repo}`); });
     await fs.mkdir(tmp, { recursive: true });
     const run = async (want) => {
-      await claudePass({ bin, shell, cwd, timeoutMs }, importPrompt(url, tmp, want));
+      await claudePass({ bin, shell, cwd, timeoutMs, model }, importPrompt(url, tmp, want));
     };
     if (board == null) {
       await run({ paths: ["project/canvas.json"] });
