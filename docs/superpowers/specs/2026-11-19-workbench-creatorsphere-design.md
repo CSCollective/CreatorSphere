@@ -68,7 +68,7 @@ Workbench gets one "Publish to CreatorSphere" action, so creating something and 
 
 ### Part 1: Client demos and OTP login (CreatorSphere)
 
-Migration `0006_client_demos.sql`:
+Migration `0007_client_demos.sql`:
 - `public.demos(id text pk, crew_id uuid → crew, title, note, path text, created_at, updated_at, expires_at null, revoked_at null)`
 - `public.demo_shares(demo_id → demos on delete cascade, email citext, created_at, pk(demo_id,email))`
 - `private.demo_views(demo_id, email, at, user_agent)`. No IP (UK GDPR).
@@ -87,7 +87,7 @@ Front end:
 
 ### Part 2: Custom listing and portfolio pages (CreatorSphere)
 
-Migration `0007_custom_pages.sql`:
+Migration `0008_custom_pages.sql`:
 - `custom_html text` (max 200 KB) on `products` and `projects`.
 - `crew_save_product` and `crew_save_project` accept and validate it. Products require both `data-cs="add-to-cart"` and `data-cs="price"` markers.
 - Fix the `'service'` category bug.

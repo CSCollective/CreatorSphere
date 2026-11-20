@@ -377,7 +377,10 @@ input,textarea,select,button{font-family:inherit}
               <image-slot id="prod-{{ pd.id }}" shape="rect" placeholder="{{ pd.name }} — main photo"></image-slot>
             </sc-if>
             <sc-if value="{{ pd.photo }}" hint-placeholder-val="{{ false }}">
-              <div role="img" aria-label="{{ pd.name }}" style="position:absolute;inset:0;background:{{ pd.photoBg }}"></div>
+              <div role="img" aria-label="{{ pd.name }}" style="position:absolute;inset:0;background:{{ pd.photoBg }};background-size:contain"></div>
+            </sc-if>
+            <sc-if value="{{ pd.vid }}" hint-placeholder-val="{{ false }}">
+              <video src="{{ pd.vid }}" controls playsinline preload="metadata" style="position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000"></video>
             </sc-if>
             <div style="position:absolute;inset:0;background:{{ pd.tint }};mix-blend-mode:multiply;opacity:.25;pointer-events:none"></div>
             <span style="position:absolute;top:16px;left:16px;padding:6px 9px;background:{{ pd.tint }};color:#0b0b0a;border:2px solid #0b0b0a;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.04em;pointer-events:none">{{ pd.catLabel }}</span>
@@ -390,7 +393,7 @@ input,textarea,select,button{font-family:inherit}
                   <image-slot id="{{ g.id }}" shape="rect" placeholder="{{ g.ph }}"></image-slot>
                 </sc-if>
                 <sc-if value="{{ g.isImg }}" hint-placeholder-val="{{ false }}">
-                  <div role="img" aria-label="Photo" onClick="{{ g.pick }}" style="position:absolute;inset:0;cursor:pointer;background:{{ g.bg }};opacity:{{ g.op }};transition:opacity .2s"></div>
+                  <div role="img" aria-label="Photo" onClick="{{ g.pick }}" style="position:absolute;inset:0;cursor:pointer;background:{{ g.bg }};opacity:{{ g.op }};transition:opacity .2s;display:flex;align-items:center;justify-content:center;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase">{{ g.label }}</div>
                 </sc-if>
               </div>
             </sc-for>
@@ -832,19 +835,20 @@ input,textarea,select,button{font-family:inherit}
               <sc-if value="{{ l.open }}" hint-placeholder-val="{{ false }}">
               <div style="border-top:2px solid #f4f3ef;padding:clamp(16px,2.5vw,26px);display:flex;flex-direction:column;gap:26px">
                 <div style="display:flex;flex-direction:column;gap:10px">
-                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Photos · up to 5 · the first is the main shot</span>
+                  <span style="font:700 11px/1.3 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:#8a8882">Photos and videos · up to 12 (videos MP4/WebM, 50 MB) · the first is the main shot</span>
                   <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;max-width:740px">
                     <sc-for list="{{ l.photos }}" as="ph" hint-placeholder-count="5">
                       <div style="position:relative;aspect-ratio:1;border:2px {{ ph.bd }} #f4f3ef;background:#161615;overflow:hidden">
                         <sc-if value="{{ ph.has }}" hint-placeholder-val="{{ false }}">
                           <div role="img" aria-label="Photo" style="position:absolute;inset:0;background:{{ ph.bg }}"></div>
+                          <sc-if value="{{ ph.isVid }}" hint-placeholder-val="{{ false }}"><span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;pointer-events:none">▶ Video</span></sc-if>
                           <button onClick="{{ ph.remove }}" aria-label="Remove photo" style="position:absolute;top:4px;right:4px;width:24px;height:24px;cursor:pointer;background:#0b0b0a;color:#f4f3ef;border:0;font:700 12px/1 'JetBrains Mono',monospace">✕</button>
                         </sc-if>
                         <sc-if value="{{ ph.canStar }}" hint-placeholder-val="{{ false }}">
                           <button onClick="{{ ph.star }}" style="position:absolute;left:4px;bottom:4px;cursor:pointer;padding:4px 6px;background:#0b0b0a;color:#f4f3ef;border:0;font:700 9.5px/1 'JetBrains Mono',monospace;text-transform:uppercase">Make main</button>
                         </sc-if>
                         <sc-if value="{{ ph.empty }}" hint-placeholder-val="{{ true }}">
-                          <label style="position:absolute;inset:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#8a8882" style-hover="color:#f4f3ef">+ Add<input type="file" accept="image/*" multiple="{{ true }}" onChange="{{ ph.pick }}" style="display:none"></label>
+                          <label style="position:absolute;inset:0;cursor:pointer;display:flex;align-items:center;justify-content:center;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;color:#8a8882" style-hover="color:#f4f3ef">+ Add<input type="file" accept="image/*,video/mp4,video/webm" multiple="{{ true }}" onChange="{{ ph.pick }}" style="display:none"></label>
                         </sc-if>
                         <sc-if value="{{ ph.main }}" hint-placeholder-val="{{ false }}">
                           <span style="position:absolute;left:4px;top:4px;padding:3px 5px;background:oklch(0.8 0.17 95);color:#0b0b0a;font:700 9.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;pointer-events:none">Main</span>
@@ -1084,7 +1088,9 @@ const KINDS = {
   works:{ save:'crew_save_project', del:'crew_delete_project', one:'project', open:'editingW', draft:projectDraft,
     data: l => ({ title:l.title, client:l.client, year:l.year, blurb:l.blurb, image:l.image, services:l.services, crew:l.crew }) },
 };
-const bgOf = u => u ? `center/cover no-repeat url("${u}")` : 'none';
+const isVid = u => /\.(mp4|webm)$/.test(u || '');
+const MAX_MEDIA = 12, MAX_VIDEO_MB = 50;
+const bgOf = u => u && !isVid(u) ? `center/cover no-repeat url("${u}")` : 'none';
 const words = s => (s || '').trim().split(/\s+/).filter(Boolean).length;
 const digits = v => (v || '').replace(/\D/g, '').slice(0, 6);
 const TOKEN_KEY = 'cs-crew-session';
@@ -1178,7 +1184,7 @@ class Component extends DCLogic {
     CREW.splice(0, CREW.length, ...c.data.map(x => ({ id:x.id, name:x.name, status:x.status, bio:x.bio, photo:x.photo_url || '' })));
     SVC.forEach(s => { s.members = c.data.filter(x => cs.data.some(r => r.crew_id === x.id && r.service_id === s.id)).map(x => x.name); });
     PRODUCTS.splice(0, PRODUCTS.length, ...p.data.filter(x => CATS[x.cat] && x.price_amount != null).map(x => ({ id:x.id, cat:x.cat, name:x.name, amt:Number(x.price_amount), price:priceText(Number(x.price_amount), x.price_from),
-      digital:!!x.digital, blurb:x.blurb, description:x.description || '', specs:x.specs || [], images:x.images || [], photo:(x.images || [])[0] || '',
+      digital:!!x.digital, blurb:x.blurb, description:x.description || '', specs:x.specs || [], images:x.images || [], photo:(x.images || []).find(u => !isVid(u)) || '',
       makers: pm.data.filter(r => r.product_id === x.id).map(r => nameOf[r.crew_id]).filter(Boolean) })));
     const projs = j.data.map(x => ({ id:x.id, title:x.title, client:x.client, year:x.year, blurb:x.blurb, image:x.image || '',
       tags: SVC.map(s => s.id).filter(id => js.data.some(r => r.project_id === x.id && r.service_id === id)),
@@ -1247,10 +1253,13 @@ class Component extends DCLogic {
     catch(e) { this.setState({ pfMsg:e.message }); }
   }
   async uploadPhoto(kind, file){
-    if (!/^image\//.test(file.type)) throw new Error('Pick an image file.');
-    const blob = await toJpeg(file, 1600);
-    const t = await this.rpc('crew_upload_ticket', { p_kind:kind });
-    const up = await window.sb.storage.from('media').upload(t.path, blob, { contentType:'image/jpeg' });
+    const vid = kind === 'product' && /^video\//.test(file.type);
+    if (vid && !/^video\/(mp4|webm)$/.test(file.type)) throw new Error('Videos must be MP4 or WebM.');
+    if (vid && file.size > MAX_VIDEO_MB * 1048576) throw new Error(`Video is over ${MAX_VIDEO_MB} MB — trim or compress it.`);
+    if (!vid && !/^image\//.test(file.type)) throw new Error('Pick an image file.');
+    const blob = vid ? file : await toJpeg(file, 1600), ext = vid ? (file.type === 'video/webm' ? 'webm' : 'mp4') : 'jpg';
+    const t = await this.rpc('crew_upload_ticket', { p_kind:kind, p_ext:ext });
+    const up = await window.sb.storage.from('media').upload(t.path, blob, { contentType: vid ? file.type : 'image/jpeg' });
     if (up.error) throw new Error('Upload failed. Try again.');
     const r = await this.rpc('crew_commit_upload', { p_path:t.path });
     if (kind === 'crew') await this.loadData();
@@ -1259,15 +1268,15 @@ class Component extends DCLogic {
   setItem(list, key, p){ this.setState(s => ({ [list]: s[list].map(l => l.key === key ? { ...l, ...p } : l) })); }
   async addPhotos(list, key, files){
     const l = this.state[list].find(x => x.key === key); if (!l || l.busy) return;
-    const single = list === 'works', todo = files.slice(0, single ? 1 : 5 - l.images.length); if (!todo.length) return;
+    const single = list === 'works', todo = files.slice(0, single ? 1 : MAX_MEDIA - l.images.length); if (!todo.length) return;
     this.setItem(list, key, { busy:true });
     try {
       for (let i = 0; i < todo.length; i++) {
         this.setItem(list, key, { msg: todo.length > 1 ? `Uploading photo ${i + 1} of ${todo.length}…` : 'Uploading…' });
         const url = await this.uploadPhoto(single ? 'project' : 'product', todo[i]);
-        this.setState(s => ({ [list]: s[list].map(x => x.key !== key ? x : single ? { ...x, image:url, dirty:true } : { ...x, images:[...x.images, url].slice(0, 5), dirty:true }) }));
+        this.setState(s => ({ [list]: s[list].map(x => x.key !== key ? x : single ? { ...x, image:url, dirty:true } : { ...x, images:[...x.images, url].slice(0, MAX_MEDIA), dirty:true }) }));
       }
-      this.setItem(list, key, { msg:'Photo added — save to keep it.', busy:false });
+      this.setItem(list, key, { msg:'Added — save to keep it.', busy:false });
     } catch(e) { this.setItem(list, key, { msg:e.message, busy:false }); }
   }
   async saveItem(list, key, publish){
@@ -1348,7 +1357,7 @@ class Component extends DCLogic {
         return { ...base, title: l.name || 'Untitled listing',
           sub: [c ? c.label : 'No category', hasAmt ? priceText(amt, l.from) : 'No price', others.length ? 'with ' + others.join(', ') : null].filter(Boolean).join(' · '),
           thumbBg:bgOf(l.images[0]),
-          photos: [0, 1, 2, 3, 4].map(i => { const u = l.images[i]; return { has:!!u, empty:!u, main: !!u && i === 0, canStar: !!u && i > 0, bg:bgOf(u), bd: u ? 'solid' : 'dashed',
+          photos: Array.from({ length: Math.min(l.images.length + 1, MAX_MEDIA) }, (_, i) => i).map(i => { const u = l.images[i]; return { has:!!u, empty:!u, isVid:isVid(u), main: !!u && i === 0, canStar: !!u && i > 0, bg:bgOf(u), bd: u ? 'solid' : 'dashed',
             remove: () => set({ images: l.images.filter((_, n) => n !== i) }), star: () => set({ images:[u, ...l.images.filter((_, n) => n !== i)] }), pick: files('listings', l.key) }; }),
           name:fld('name'), blurb:fld('blurb'), description:fld('description'), blurbCount: `${l.blurb.length} / 200`,
           amount:{ value:l.amount, set: e => set({ amount:e.target.value.replace(/[^\d.]/g, '') }) },
@@ -1369,9 +1378,10 @@ class Component extends DCLogic {
     const specs = p.specs && p.specs.length ? p.specs : defaultSpecs(p.cat, digital);
     const related = PRODUCTS.filter(x => x.id !== p.id && x.makers.some(n => p.makers.includes(n))).slice(0, 4)
       .map(x => ({ ...x, tint:`oklch(0.76 0.17 ${CATS[x.cat].hue})`, catLabel: CATS[x.cat].label, view: () => this.viewProduct(x.id) }));
+    const cur = imgs[sel], curVid = isVid(cur);
     const gallery = !imgs.length ? [2,3,4,5].map((n, i) => ({ isSlot:true, id:`prod-${p.id}-${n}`, ph:'Photo ' + n, bd: i < 3 ? '2px solid #f4f3ef' : '0' }))
-      : imgs.length > 1 ? imgs.map((u, i) => ({ isImg:true, bg:bgOf(u), op: i === sel ? 1 : .5, bd: i < imgs.length - 1 ? '2px solid #f4f3ef' : '0', pick: () => this.setState({ pimg:i }) })) : [];
-    return { ...p, noPhoto: !imgs.length, photo: imgs[sel] || '', photoBg: bgOf(imgs[sel]), hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: gallery.length || 4, specs,
+      : imgs.length > 1 ? imgs.map((u, i) => ({ isImg:true, bg:bgOf(u), label: isVid(u) ? '▶ Video' : '', op: i === sel ? 1 : .5, bd: i < imgs.length - 1 ? '2px solid #f4f3ef' : '0', pick: () => this.setState({ pimg:i }) })) : [];
+    return { ...p, noPhoto: !imgs.length, photo: curVid ? '' : cur || '', photoBg: bgOf(cur), vid: curVid ? cur : '', hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: Math.min(gallery.length || 4, 6), specs,
       cta: inCart ? 'In cart ✓ — view cart' : c.cta + ' — ' + p.price, btnBg: inCart ? tint : '#f4f3ef',
       note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : p.cat === 'service' ? 'The maker will be in touch within 48 hours to arrange it.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',
       add: () => inCart ? this.setState({ cartOpen:true, step:'cart' }) : this.setState(s => ({ cart:[...s.cart, { id:p.id, qty:1 }], cartOpen:true, step:'cart' })),
