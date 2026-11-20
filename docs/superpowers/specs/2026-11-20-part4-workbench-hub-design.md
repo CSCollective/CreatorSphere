@@ -155,3 +155,13 @@ Order:
   - `.claude/launch.json` adds `--directory site` to `http.server`.
   - The full site suite and the workbench suite must pass after the move.
 - **Verified by the reviewer:** in a scratch clone, committing the owner's WIP and merging `creatorsphere-publish` was clean, and 41/41 tests pass. `git subtree add` from the local path keeps history once the merge is on workbench `main`.
+
+## Part 4g: model tiers (owner decision, 2026-11-20)
+
+Workbench picks a model per job. A Settings "Models" card shows one default per job class. The owner can still override per chat and per agent.
+
+- **Sonnet (default):** normal chat building, design create/update, SQL writing, project analysis, and any job not listed below.
+- **Haiku:** anything that only fetches or performs a mechanical step: artifact pulls and listings, import, file/sha checks, commit messages, diagram explanations.
+- **Opus:** complex planning only (architecture and multi-step plans, hard debugging, security review).
+
+All internal `claude -p` runs (import, pull, design create/update, commit messages, SQL, analysis) get an explicit `--model` from this table, with no run left on the CLI default. Order: after 4d (templates), before 4e (design loop), so 4e uses it.
