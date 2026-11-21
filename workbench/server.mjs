@@ -486,8 +486,20 @@ async function removeAllItems(project) {
   }
   if (failed.length) throw httpError(502, "Couldn't remove: " + failed.join("; ") + ". The project stays listed.");
 }
-async function itemRoutes(req, res, m, project, id, url) {
+// Publish the part's index.html as the custom page of its linked product or portfolio entry, or go back to the default page.
+async function itemPage(project, id, action) {
+  const it = (await itemStore.list(project)).find((x) => x.id === id);
+  if (!it) throw httpError(404, "Part not found.");
+  if (!it.cs || it.cs.kind === "demo") throw httpError(400, "Link or create the CreatorSphere listing first.");
+  if (action === "revert") return cs.clearPage(it.cs.kind, it.cs.id);
+  const dir = await scopedDir(project, it.folder); // refuses a folder that leaves the project
+  let html;
+  try { html = await fs.readFile(path.join(dir, "index.html")); } catch { throw httpError(400, `There is no ${it.folder}/index.html to publish yet.`); }
+  return cs.publish(html, { kind: it.cs.kind, id: it.cs.id });
+}
+async function itemRoutes(req, res, m, project, id, action, url) {
   await projectDir(project);
+  if (id && m === "POST" && (action === "publish" || action === "revert")) return json(res, 200, await itemPage(project, id, action));
   if (!id && m === "GET") return json(res, 200, await itemStore.list(project));
   if (!id && m === "POST") return json(res, 201, await createItem(project, await readBody(req)));
   if (id && m === "PATCH") { const b = await readBody(req); return json(res, 200, await itemStore.update(project, id, { ...("title" in b ? { title: b.title } : {}), ...("cs" in b ? { cs: b.cs } : {}) })); }
@@ -1142,7 +1154,7 @@ const server = http.createServer(async (req, res) => {
     const m = req.method;
 
     if (parts[0] === "api") {
-      const [, a, p, b, c] = parts;
+      const [, a, p, b, c, d] = parts;
       if (a === "models" && m === "GET") return json(res, 200, modelsView(await loadConfig()));
       if (a === "models" && m === "PUT") return json(res, 200, await setModel(await readBody(req)));
       if (m === "GET" && a === "system") return json(res, 200, await systemCheck());
@@ -1191,7 +1203,7 @@ const server = http.createServer(async (req, res) => {
         if (m === "POST" && c === "check") { await scopedDir(p, app); return json(res, 200, await previewCheck(p, app)); }
         if (m === "POST" && c === "stop") { await scopedDir(p, app); return json(res, 200, previewStop(p, app)); }
       }
-      if (a === "projects" && p && b === "items") return await itemRoutes(req, res, m, p, c, url);
+      if (a === "projects" && p && b === "items") return await itemRoutes(req, res, m, p, c, d, url);
       if (a === "projects" && p && b === "apps" && m === "GET") return json(res, 200, await detectApps(p));
       if (a === "projects" && p && b === "chats") return await chatsRoutes(req, res, m, p, c, url);
       if (a === "projects" && p && b === "files" && m === "GET") return json(res, 200, c === "read" ? await readFileApi(p, url.searchParams.get("app") || "", url.searchParams.get("path")) : await listFiles(p, url.searchParams.get("app") || "", url.searchParams.get("path")));

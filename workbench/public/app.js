@@ -197,12 +197,53 @@ async function removeProjectFlow(proj) {
     lines: [...items.map(csLine).filter(Boolean), `Removes ${items.length} part${items.length === 1 ? "" : "s"} and the project from this list. The project folder stays on your computer.`],
     run: async () => { await api(`/projects/${enc(proj.name)}`, { method: "DELETE" }); go(null, "home"); } });
 }
+async function linkPart(it) {
+  const kind = CS_OF[it.type];
+  const s = await api("/creatorsphere").catch(() => ({ connected: false }));
+  if (!s.connected) throw new Error("Connect CreatorSphere in Settings first.");
+  const cat = await api("/creatorsphere/catalog");
+  const taken = new Set(ui.apps.filter((a) => a.item?.cs).map((a) => a.item.cs.id));
+  const rows = ((kind === "product" ? cat.products : cat.projects) || []).filter((r) => !taken.has(r.id));
+  let pick = rows[0]?.id || "";
+  const err = h("p", { class: "err" });
+  const dlg = h("dialog", {}, h("h2", {}, `Link to a CreatorSphere ${CS_WORD[kind]}`),
+    rows.length ? h("select", { onchange: (e) => { pick = e.target.value; } }, rows.map((r) => h("option", { value: r.id }, r.name || r.title)))
+      : h("p", { class: "hint" }, "No unlinked rows. Create one on the Products screen (#/products), then link it here."), err,
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" }, h("button", { onclick: () => dlg.close() }, "Cancel"),
+      h("button", { class: "go", disabled: !rows.length, onclick: async () => {
+        try { await api(`/projects/${enc(ui.proj.name)}/items/${it.id}`, { method: "PATCH", body: { cs: { kind, id: pick } } }); dlg.close(); await render(); } catch (e) { err.textContent = e.message; }
+      } }, "Link")));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+}
+// Page actions for a listing or portfolio part. Nothing here starts Claude: the button only fills the chat box.
+function pageButtons(it) {
+  const base = `/projects/${enc(ui.proj.name)}/items/${it.id}`;
+  const what = it.type === "listing" ? "product" : "portfolio";
+  const draft = () => {
+    const box = $(".composer textarea") || $("textarea");
+    if (!box) return toast("Open a chat first.");
+    box.value = `Design the custom ${what} page for "${it.title}" in ${it.folder}/index.html. Follow CONTRACT.md. Use what the app in this project shows.`;
+    box.focus();
+  };
+  const publish = guard(async () => {
+    const r = await api(base + "/publish", { method: "POST" });
+    toast("Published." + (r.warnings?.length ? " " + r.warnings.join(" ") : ""));
+  });
+  const revert = guard(async () => { if (confirm("Show the default page instead? Your index.html stays.")) { await api(base + "/revert", { method: "POST" }); toast("Back to the default page."); } });
+  return [
+    h("button", { title: "Puts a short prompt in the chat box; you press send", onclick: draft }, "Design with Claude"),
+    it.cs ? h("button", { class: "go", onclick: publish }, "Publish custom page") : h("button", { class: "go", title: "Pick the CreatorSphere row this page will replace", onclick: guard(() => linkPart(it)) }, "Link to CreatorSphere"),
+    it.cs && h("button", { onclick: revert }, "Default page"),
+  ];
+}
 function itemBar() {
   const a = ui.apps.find((x) => x.id === ui.app), it = a?.item;
   if (!it) return null;
   return h("div", { class: "row itembar", style: "padding:8px 12px;border-bottom:1px solid var(--line);align-items:center" },
     h("b", {}, a.kind), h("span", { class: "hint" }, it.title + (it.cs ? ` · linked to the CreatorSphere ${CS_WORD[it.cs.kind]}` : CS_OF[it.type] ? " · not linked yet" : "")),
     h("span", { class: "grow" }),
+    it.type === "listing" || it.type === "portfolio" ? pageButtons(it) : null,
     it.cs && h("a", { class: "btn", href: it.cs.kind === "demo" ? "#/demos" : "#/products" }, "Manage on CreatorSphere"),
     h("button", { class: "danger", onclick: () => removePart(ui.proj, it) }, "Remove…"));
 }
@@ -733,8 +774,10 @@ function previewPane(proj, toAndroid) {
   });
   const devs = h("div", { class: "tabs" });
   let csLink = null, shop = store.get("shop", "1") !== "0";
-  const shopUrl = () => csLink && shop ? `cs-frame.html?p=${enc(proj.name)}&f=index.html&kind=${csLink.kind}&id=${enc(csLink.id)}` : null;
-  const drawDevs = () => devs.replaceChildren(csLink && h("button", { class: "tab" + (shop ? " on" : ""), title: "Show the page inside the real CreatorSphere shop frame", onclick: () => { shop = !shop; store.set("shop", shop ? "1" : "0"); drawDevs(); drawFrame(); } }, "shop frame"), ...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
+  // A listing or portfolio part previews its own page in its own row's frame; otherwise the project's link applies.
+  const frameFor = () => { const it = ui.apps.find((a) => a.id === ui.app)?.item; return it?.cs && it.cs.kind !== "demo" ? { kind: it.cs.kind, id: it.cs.id, f: it.folder + "/index.html" } : csLink && { ...csLink, f: "index.html" }; };
+  const shopUrl = () => { const l = frameFor(); return l && shop ? `cs-frame.html?p=${enc(proj.name)}&f=${l.f.split("/").map(enc).join("/")}&kind=${l.kind}&id=${enc(l.id)}` : null; };
+  const drawDevs = () => devs.replaceChildren(frameFor() && h("button", { class: "tab" + (shop ? " on" : ""), title: "Show the page inside the real CreatorSphere shop frame", onclick: () => { shop = !shop; store.set("shop", shop ? "1" : "0"); drawDevs(); drawFrame(); } }, "shop frame"), ...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
     device !== "desktop" && h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate"));
   let linksLoaded = false; // a linked project must not flash its raw page before the shop frame is known
   const drawFrame = () => {
