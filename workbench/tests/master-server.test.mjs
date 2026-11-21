@@ -1,0 +1,99 @@
+// Master chat through the real server and the fake claude: plan, approve, run through project chats, stop.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const WB = fileURLToPath(new URL("../", import.meta.url));
+const PORT = 4824, BASE = `http://localhost:${PORT}`;
+let srv, home, root, env;
+const api = async (p, method = "GET", body) => {
+  const r = await fetch(BASE + "/api" + p, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  return { status: r.status, body: await r.json().catch(() => ({})) };
+};
+const sse = async (p, body) => { const r = await fetch(BASE + "/api" + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); return { status: r.status, text: await r.text() }; };
+const log = async () => (await fs.readFile(path.join(root, "prompts.log"), "utf8").catch(() => "")).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
+const until = async (fn) => { for (let i = 0; i < 100; i++) { const v = await fn(); if (v) return v; await new Promise((r) => setTimeout(r, 100)); } throw new Error("timeout"); };
+
+before(async () => {
+  home = await fs.mkdtemp(path.join(os.tmpdir(), "wb-ms-"));
+  root = await fs.mkdtemp(path.join(os.tmpdir(), "wb-msfx-"));
+  await fs.mkdir(path.join(root, "fx"));
+  env = { ...process.env, PORT: String(PORT), HOME: home, WORKBENCH_SECRETS: "file", CLAUDE_BIN: path.join(WB, "tests/fake-claude.mjs"), FAKE_FIXTURE: path.join(root, "fx") };
+  srv = spawn(process.execPath, ["server.mjs"], { cwd: WB, env, stdio: "ignore" });
+  for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + "/api/projects")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+  assert.equal((await api("/projects", "POST", { name: "p1", template: "static-site" })).status, 201);
+});
+after(async () => { srv.kill(); await fs.rm(home, { recursive: true, force: true }); });
+
+test("plan mode uses opus, sends the digest once, and keeps only valid tasks", async () => {
+  const r = await sse("/master/chat", { prompt: "FAKEPLAN please", mode: "plan" });
+  assert.equal(r.status, 200);
+  let l = await log(); let a = l.at(-1);
+  assert.equal(a.argv[a.argv.indexOf("--model") + 1], "opus");
+  assert.equal(a.argv[a.argv.indexOf("--permission-mode") + 1], "plan");
+  assert.match(a.prompt, /- p1 \[/);
+  const v = (await api("/master")).body;
+  assert.deepEqual(v.plan.tasks.map((t) => [t.project, t.task, t.status]), [["p1", "add a readme", "pending"]]);
+  assert.ok(v.messages.some((m) => m.r === "note" && /nope/.test(m.t)));
+  await sse("/master/chat", { prompt: "and more", mode: "ask" });
+  l = await log(); a = l.at(-1);
+  assert.equal(a.argv[a.argv.indexOf("--model") + 1], "sonnet");
+  assert.ok(a.argv.includes("--resume"));
+  assert.doesNotMatch(a.prompt, /- p1 \[/, "digest is not resent when unchanged");
+  assert.equal((await api("/master")).body.plan.tasks.length, 1, "ask never replaces the plan");
+});
+
+test("run needs a real plan id and a picked task", async () => {
+  assert.equal((await api("/master/run", "POST", { planId: "zzz" })).status, 404);
+  const plan = (await api("/master")).body.plan;
+  assert.equal((await api("/master/run", "POST", { planId: plan.id, taskIds: ["99"] })).status, 400);
+});
+
+test("approved task runs in a chat of its own project on sonnet in acceptEdits", async () => {
+  const plan = (await api("/master")).body.plan;
+  const before = (await log()).length;
+  assert.equal((await api("/master/run", "POST", { planId: plan.id, taskIds: ["1"] })).status, 200);
+  const v = await until(async () => { const x = (await api("/master")).body; return x.plan.state === "done" && x; });
+  assert.deepEqual(v.plan.tasks.map((t) => t.status), ["done"]);
+  const a = (await log()).at(-1);
+  assert.equal((await log()).length, before + 1);
+  assert.equal(a.argv[a.argv.indexOf("--model") + 1], "sonnet");
+  assert.equal(a.argv[a.argv.indexOf("--permission-mode") + 1], "acceptEdits");
+  const chats = (await api("/projects/p1/chats")).body;
+  assert.ok(chats.some((c) => c.id === v.plan.tasks[0].chatId && /^Master:/.test(c.title)));
+});
+
+test("a failing task is marked failed with a reason; unpicked tasks are skipped", async () => {
+  await fs.writeFile(path.join(home, "ClaudeWorkbench/master.json"), JSON.stringify({ sessionId: "", digestHash: "", messages: [], plan: { id: "pf", state: "draft", tasks: [
+    { id: "1", project: "p1", app: "", agent: "", task: "FAILME", status: "pending", chatId: "", error: "" },
+    { id: "2", project: "p1", app: "", agent: "", task: "later", status: "pending", chatId: "", error: "" }] } }));
+  await api("/master/run", "POST", { planId: "pf", taskIds: ["1"] });
+  const v = await until(async () => { const x = (await api("/master")).body; return x.plan.state === "done" && x; });
+  assert.deepEqual(v.plan.tasks.map((t) => t.status), ["failed", "skipped"]);
+  assert.match(v.plan.tasks[0].error, /code/);
+});
+
+test("stop ends the running task and marks the rest stopped", async () => {
+  await fs.writeFile(path.join(home, "ClaudeWorkbench/master.json"), JSON.stringify({ sessionId: "", digestHash: "", messages: [], plan: { id: "ps", state: "draft", tasks: [
+    { id: "1", project: "p1", app: "", agent: "", task: "HANGME", status: "pending", chatId: "", error: "" },
+    { id: "2", project: "p1", app: "", agent: "", task: "after", status: "pending", chatId: "", error: "" }] } }));
+  await api("/master/run", "POST", { planId: "ps" });
+  await until(async () => (await api("/master")).body.plan.tasks[0].status === "running");
+  assert.equal((await api("/master/run", "POST", { planId: "ps" })).status, 409);
+  assert.equal((await sse("/master/chat", { prompt: "FAKEPLAN", mode: "plan" })).status, 409);
+  await api("/master/stop", "POST");
+  const v = await until(async () => { const x = (await api("/master")).body; return x.plan.state === "stopped" && x; });
+  assert.deepEqual(v.plan.tasks.map((t) => t.status), ["stopped", "stopped"]);
+});
+
+test("reset clears the conversation; bad mode and empty prompt are refused", async () => {
+  assert.equal((await sse("/master/chat", { prompt: "x", mode: "bogus" })).status, 400);
+  assert.equal((await sse("/master/chat", { prompt: "", mode: "ask" })).status, 400);
+  assert.equal((await api("/master", "DELETE")).status, 200);
+  const v = (await api("/master")).body;
+  assert.deepEqual([v.messages.length, v.plan], [0, null]);
+});

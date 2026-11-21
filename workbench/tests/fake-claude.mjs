@@ -11,6 +11,14 @@ process.stdin.on("data", (d) => (prompt += d));
 process.stdin.on("end", () => {
   const mode = process.env.FAKE_CLAUDE || "ok";
   fs.appendFileSync(path.join(process.env.FAKE_FIXTURE, "..", "prompts.log"), JSON.stringify({ argv: process.argv.slice(2), prompt }) + "\n");
+  if (/HANGME/.test(prompt)) return setTimeout(() => {}, 20000);
+  if (/FAILME/.test(prompt)) process.exit(1);
+  if (/FAKEPLAN/.test(prompt)) { // master chat: reply with a plan, one good task and one for a project that doesn't exist
+    const tasks = JSON.parse(process.env.FAKE_TASKS || '[{"project":"p1","task":"add a readme"},{"project":"nope","task":"x"}]');
+    console.log(JSON.stringify({ type: "assistant", session_id: "aaaaaaaa-1111-2222", message: { content: [{ type: "text", text: "Plan:\n```tasks\n" + JSON.stringify(tasks) + "\n```" }] } }));
+    console.log(JSON.stringify({ type: "result", result: "ok", total_cost_usd: 0 }));
+    return;
+  }
   if (mode === "hang") return setTimeout(() => {}, 10000);
   if (mode === "fail") process.exit(1);
   if (mode === "deny") {

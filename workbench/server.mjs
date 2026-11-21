@@ -17,6 +17,8 @@ import * as db from "./db.mjs";
 import { JOB_CLASSES, MODEL_TABLE, validModel, modelFor, resolveModel, spawnClaude } from "./models.mjs";
 import * as dg from "./diagrams.mjs";
 import { createItemStore } from "./items.mjs";
+import { MODES, parseTasks, buildDigest, digestHash, preface, createMasterStore } from "./master.mjs";
+import { EventEmitter } from "node:events";
 import * as droid from "./android.mjs";
 import { backend as secretBackend } from "./secrets.mjs";
 
@@ -26,6 +28,7 @@ const HOME = path.join(os.homedir(), "ClaudeWorkbench");
 const ROOT = process.env.WORKBENCH_PROJECTS || path.join(HOME, "projects");
 const CONFIG = path.join(HOME, "config.json");
 const itemStore = createItemStore(path.join(HOME, "items.json"));
+const masterStore = createMasterStore(path.join(HOME, "master.json"));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const CLAUDE_BIN = process.env.CLAUDE_BIN || "claude";
 const WIN = process.platform === "win32";
@@ -779,6 +782,149 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   res.on("close", () => { if (child.exitCode === null) child.kill(); });
 }
 
+// ---------- master chat: plans across projects, run through each project's own chats ----------
+const masterRun = { active: false, stop: false, res: null };
+const agentNames = async (dir) => (await fs.readdir(path.join(dir, ".claude", "agents")).catch(() => [])).filter((f) => f.endsWith(".md")).map((f) => f.slice(0, -3));
+async function masterProjects() {
+  const out = [];
+  for (const [name, dir] of await allProjects()) {
+    const branch = exists(path.join(dir, ".git")) ? (await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"])).out.trim() : "";
+    const notes = await fs.readFile(path.join(dir, "CLAUDE.md"), "utf8").catch(() => "");
+    out.push({ name, stack: (await detectStack(dir)).primary, branch, notes, agents: await agentNames(dir),
+      parts: (await itemStore.list(name).catch(() => [])).map((i) => ({ type: i.type === "custom" ? i.label : i.type, title: i.title, linked: !!i.cs })) });
+  }
+  return out;
+}
+// Keep only tasks that point at a real project, part folder and agent; say what was dropped.
+async function checkTasks(tasks) {
+  const known = await allProjects(), ok = [], dropped = [];
+  for (const t of tasks) {
+    const dir = known.get(t.project);
+    if (!dir) { dropped.push(`${t.project}: no such project`); continue; }
+    try { await scopedDir(t.project, t.app); } catch { dropped.push(`${t.project}/${t.app}: no such part folder`); continue; }
+    ok.push({ ...t, agent: t.agent && safeName(t.agent) && (await agentNames(dir)).includes(t.agent) ? t.agent : "" });
+  }
+  return { ok, dropped };
+}
+const masterView = async () => {
+  const d = await masterStore.get();
+  if (d.plan?.state === "running" && !masterRun.active) { // the server restarted mid-run
+    await masterStore.edit((x) => { x.plan.state = "stopped"; for (const t of x.plan.tasks) if (t.status === "queued" || t.status === "running") t.status = "stopped"; });
+    return masterView();
+  }
+  return { messages: d.messages, plan: d.plan, running: masterRun.active };
+};
+async function masterChat(req, res, { prompt, mode }) {
+  if (!prompt || typeof prompt !== "string") throw httpError(400, "Empty prompt");
+  if (!MODES.includes(mode)) throw httpError(400, "Pick plan, build or ask.");
+  const cur = await masterStore.get();
+  if (cur.plan?.state === "running" && mode !== "ask") throw httpError(409, "Tasks are running. Stop them or wait before changing the plan.");
+  const digest = buildDigest(await masterProjects()), hash = digestHash(digest);
+  const cwd = path.join(HOME, "master");
+  await fs.mkdir(cwd, { recursive: true });
+  const cfg = await loadConfig();
+  const args = ["-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "plan", "--model", resolveModel({ job: mode === "plan" ? "plan" : "build", cfg }), "--allowedTools", "WebSearch,WebFetch"];
+  if (cur.sessionId && /^[0-9a-f-]{8,}$/i.test(cur.sessionId)) args.push("--resume", cur.sessionId);
+  const full = preface(mode, digest, hash !== cur.digestHash) + prompt;
+  await masterStore.edit((d) => { d.messages.push({ r: "me", t: prompt.slice(0, 20000), mode }); d.messages = d.messages.slice(-80); });
+  res.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache", connection: "keep-alive" });
+  const send = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+  const child = spawnClaude(CLAUDE_BIN, args, { cwd, shell: WIN, windowsHide: true });
+  child.stdin.on("error", () => {});
+  child.stdin.end(full);
+  let buf = "", text = "", session = "";
+  child.stdout.on("data", (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      try {
+        const ev = JSON.parse(line);
+        if (ev.session_id) session = ev.session_id;
+        if (ev.type === "assistant") for (const b of ev.message?.content || []) if (b.type === "text" && b.text) text += (text ? "\n" : "") + b.text;
+        send(ev);
+      } catch { send({ type: "raw", text: line }); }
+    }
+  });
+  child.stderr.on("data", (d) => send({ type: "stderr", text: String(d) }));
+  child.on("error", (e) => { send({ type: "fatal", text: `Could not start "${CLAUDE_BIN}": ${e.message}` }); res.end(); });
+  child.on("close", async (code) => {
+    let plan = null, dropped = [];
+    if (code === 0 && mode !== "ask") {
+      const found = parseTasks(text);
+      if (found) { const c = await checkTasks(found); dropped = c.dropped; if (c.ok.length) plan = masterStore.newPlan(c.ok); }
+    }
+    await masterStore.edit((d) => {
+      if (text) d.messages.push({ r: "ai", t: text.slice(0, 20000), mode });
+      if (dropped.length) d.messages.push({ r: "note", t: "Dropped tasks: " + dropped.join("; ") });
+      if (session && code === 0) { d.sessionId = session; d.digestHash = hash; }
+      if (plan) d.plan = plan;
+    }).catch(() => {});
+    send({ type: "done", code }); res.end();
+  });
+  res.on("close", () => { if (child.exitCode === null) child.kill(); });
+}
+function fakeRes() {
+  const r = new EventEmitter();
+  r.done = null; r.fatal = "";
+  r.writeHead = () => {};
+  r.write = (s) => { try { const ev = JSON.parse(String(s).replace(/^data: /, "")); if (ev.type === "done") r.done = ev.code; if (ev.type === "fatal") r.fatal = ev.text; } catch {} return true; };
+  r.end = () => r.emit("finish");
+  return r;
+}
+async function runOne(t) {
+  const rec = { id: crypto.randomBytes(6).toString("hex"), project: t.project, app: t.app || "", title: cleanTitle("Master: " + t.task) || "Master task", sessionId: "", created: Date.now(), updated: Date.now() };
+  await chatTx(async (a) => { a[rec.id] = rec; });
+  await masterStore.edit((d) => { const x = d.plan.tasks.find((y) => y.id === t.id); x.chatId = rec.id; });
+  const res = fakeRes();
+  masterRun.res = res;
+  const finished = new Promise((r) => res.once("finish", r));
+  await chat(null, res, { project: t.project, chatId: rec.id, prompt: t.task, agent: t.agent || undefined, permissionMode: "acceptEdits", job: "build" });
+  await finished;
+  masterRun.res = null;
+  if (masterRun.stop) return "stopped";
+  if (res.fatal) throw new Error(res.fatal);
+  if (res.done !== 0) throw new Error("The task's chat ended with code " + res.done);
+  return "done";
+}
+async function startRun({ planId, taskIds }) {
+  const d = await masterStore.get();
+  if (!d.plan || d.plan.id !== planId) throw httpError(404, "That plan is gone. Make a new one.");
+  if (d.plan.state === "running" || masterRun.active) throw httpError(409, "Tasks are already running.");
+  const want = new Set((Array.isArray(taskIds) ? taskIds : d.plan.tasks.map((t) => t.id)).map(String));
+  if (!d.plan.tasks.some((t) => want.has(t.id))) throw httpError(400, "Pick at least one task.");
+  await masterStore.edit((x) => { x.plan.state = "running"; for (const t of x.plan.tasks) { t.error = ""; t.status = want.has(t.id) ? "queued" : "skipped"; } });
+  masterRun.active = true; masterRun.stop = false;
+  (async () => {
+    try {
+      for (const t of (await masterStore.get()).plan.tasks) {
+        if (t.status !== "queued") continue;
+        if (masterRun.stop) { await masterStore.edit((x) => { x.plan.tasks.find((y) => y.id === t.id).status = "stopped"; }); continue; }
+        await masterStore.edit((x) => { x.plan.tasks.find((y) => y.id === t.id).status = "running"; });
+        let status = "done", error = "";
+        try { status = await runOne(t); } catch (e) { status = "failed"; error = String(e.message).slice(0, 300); }
+        await masterStore.edit((x) => { const y = x.plan.tasks.find((z) => z.id === t.id); y.status = status; y.error = error; });
+      }
+    } finally {
+      await masterStore.edit((x) => { x.plan.state = masterRun.stop ? "stopped" : "done"; }).catch(() => {});
+      masterRun.active = false; masterRun.res = null;
+    }
+  })();
+  return masterView();
+}
+async function masterRoutes(req, res, m, sub) {
+  if (!sub && m === "GET") return json(res, 200, await masterView());
+  if (!sub && m === "DELETE") {
+    if (masterRun.active) throw httpError(409, "Stop the running tasks first.");
+    await masterStore.reset(); return json(res, 200, { ok: true });
+  }
+  if (sub === "chat" && m === "POST") return masterChat(req, res, await readBody(req));
+  if (sub === "run" && m === "POST") return json(res, 200, await startRun(await readBody(req)));
+  if (sub === "stop" && m === "POST") { masterRun.stop = true; masterRun.res?.emit("close"); return json(res, 200, { ok: true }); }
+  throw httpError(404, "Unknown master action");
+}
+
 // ---------- preview: run the project's dev server and report its URL ----------
 const previews = new Map(); // "project\0app" -> { child, url, log[], command }
 const pkey = (project, app) => `${project}\0${app || ""}`;
@@ -1228,6 +1374,7 @@ const server = http.createServer(async (req, res) => {
       if (a === "projects" && p && b === "db") return await dbRoutes(req, res, m, p, c, url);
       if (a === "projects" && p && b === "diagrams") return await diagramRoutes(req, res, m, p, c, url.searchParams.get("app") || "");
       if (a === "projects" && p && b === "android") return await androidRoutes(req, res, m, p, c, url.searchParams.get("app") || "");
+      if (a === "master") return await masterRoutes(req, res, m, p);
       if (a === "chat" && m === "POST") return await chat(req, res, await readBody(req));
       return json(res, 404, { error: "Not found" });
     }
