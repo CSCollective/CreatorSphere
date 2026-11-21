@@ -136,13 +136,28 @@ async function pickFolder() {
 }
 
 // ---------- config + project registry ----------
+const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
+async function readJsonObj(f) { try { const v = JSON.parse(await fs.readFile(f, "utf8")); return isObj(v) ? v : null; } catch { return null; } }
+// A torn or odd main file falls back to the last good copy (.bak), then to an empty registry.
 async function loadConfig() {
-  try { return JSON.parse(await fs.readFile(CONFIG, "utf8")); } catch { return { projects: [] }; }
+  return (await readJsonObj(CONFIG)) || (await readJsonObj(CONFIG + ".bak")) || { projects: [] };
 }
-async function saveConfig(c) {
+// All config writes go through one queue; each write is atomic (temp file, then rename).
+let cfgQueue = Promise.resolve();
+const cfgLock = (fn) => { const r = cfgQueue.then(fn); cfgQueue = r.catch(() => {}); return r; };
+async function writeConfig(c) {
   await fs.mkdir(HOME, { recursive: true });
-  await fs.writeFile(CONFIG, JSON.stringify(c, null, 2));
+  const tmp = `${CONFIG}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
+  await fs.writeFile(tmp, JSON.stringify(c, null, 2));
+  await fs.rename(tmp, CONFIG);
+  await fs.copyFile(CONFIG, CONFIG + ".bak").catch(() => {}); // last good copy, used if the main file is torn
 }
+const saveConfig = (c) => cfgLock(() => writeConfig(c));
+// Read-modify-write inside the lock: fn mutates cfg (and may return a value).
+const updateConfig = (fn) => cfgLock(async () => { const cfg = await loadConfig(); const r = await fn(cfg); await writeConfig(cfg); return r; });
+
+// Per-pass import timeout: config.importTimeoutMs (10 s to 30 min), default 300 s.
+const importTimeout = (cfg) => (Number.isInteger(cfg?.importTimeoutMs) && cfg.importTimeoutMs >= 10000 && cfg.importTimeoutMs <= 1800000 ? cfg.importTimeoutMs : 300000);
 
 const CLASS_INFO = {
   build: ["Build", "chat, SQL, project analysis, PR drafts, conflict fixes"],
@@ -157,12 +172,11 @@ function modelsView(cfg) {
 async function setModel({ id, model }) {
   if (!JOB_CLASSES.includes(id)) throw httpError(400, "Unknown job class");
   if (model !== "" && !validModel(model)) throw httpError(400, "Not a model name");
-  const cfg = (await loadConfig()) || { projects: [] };
-  const models = cfg.models && typeof cfg.models === "object" && !Array.isArray(cfg.models) ? cfg.models : {};
-  if (model === "") delete models[id]; else models[id] = model;
-  cfg.models = models;
-  await saveConfig(cfg);
-  return modelsView(cfg);
+  return modelsView(await updateConfig((cfg) => {
+    const models = isObj(cfg.models) ? cfg.models : {};
+    if (model === "") delete models[id]; else models[id] = model;
+    cfg.models = models;
+  }).then(async () => loadConfig()));
 }
 
 // Projects = the registry (opened existing folders) + anything inside the projects folder.
@@ -280,15 +294,18 @@ async function createProject({ name, template, creatorsphere: link }) {
       await fs.writeFile(file, content);
     }
     await fs.mkdir(path.join(dir, ".claude", "agents"), { recursive: true });
+    if (t.kind) await cs.syncContract(dir, await siteDir());
+    for (const a of [["init", "-b", "main"], ["add", "-A"]]) {
+      const r = await git(dir, a);
+      if (r.code !== 0) throw httpError(500, `git ${a[0]} failed: ${String(r.out).trim().slice(0, 200)}`);
+    }
+    await git(dir, ["commit", "-m", `Initial commit from ${template} template`]); // may fail without a git identity; the project still works
   } catch (e) {
-    // Don't orphan the draft we just made.
+    // dir did not exist when we started, so it is ours to remove; also drop the draft we made.
+    await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
     if (link?.draft && csId) await cs.deleteItem(t.kind, csId).catch(() => {});
     throw e;
   }
-  if (t.kind) await cs.syncContract(dir, await siteDir());
-  await git(dir, ["init", "-b", "main"]);
-  await git(dir, ["add", "-A"]);
-  await git(dir, ["commit", "-m", `Initial commit from ${template} template`]);
   return summarise(name, dir);
 }
 
@@ -300,18 +317,13 @@ async function openProject({ path: p, name }) {
   if (!safeName(n)) throw httpError(400, "Could not make a valid project name; pass one");
   const projects = await allProjects();
   if (projects.has(n) && projects.get(n) !== dir) throw httpError(409, "A project with that name already exists");
-  const cfg = await loadConfig();
-  cfg.projects = (cfg.projects || []).filter((x) => x.name !== n).concat({ name: n, path: dir });
-  await saveConfig(cfg);
+  await updateConfig((cfg) => { cfg.projects = (cfg.projects || []).filter((x) => x.name !== n).concat({ name: n, path: dir }); });
   return summarise(n, dir);
 }
 
 async function removeProject(name) {
-  const cfg = await loadConfig();
-  const before = (cfg.projects || []).length;
-  cfg.projects = (cfg.projects || []).filter((x) => x.name !== name);
-  await saveConfig(cfg);
-  if (cfg.projects.length === before) throw httpError(400, "Only opened folders can be removed from the list. Projects inside the projects folder are deleted by hand.");
+  const gone = await updateConfig((cfg) => { const b = (cfg.projects || []).length; cfg.projects = (cfg.projects || []).filter((x) => x.name !== name); return b === cfg.projects.length; });
+  if (gone) throw httpError(400, "Only opened folders can be removed from the list. Projects inside the projects folder are deleted by hand.");
 }
 
 async function overview(name) {
@@ -369,7 +381,8 @@ async function saveAgent(project, a) {
   if (!a.description || !a.prompt) throw httpError(400, "Description and instructions are required");
   const front = [`name: ${a.name}`, `description: ${oneLine(a.description)}`];
   if (a.tools) front.push(`tools: ${oneLine(a.tools)}`);
-  if (a.model) front.push(`model: ${oneLine(a.model)}`);
+  if (a.model && !validModel(a.model)) throw httpError(400, "Not a model name");
+  if (a.model) front.push(`model: ${a.model}`);
   const dir = path.join(await projectDir(project), ".claude", "agents");
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, `${a.name}.md`), `---\n${front.join("\n")}\n---\n\n${a.prompt.trim()}\n`);
@@ -842,7 +855,7 @@ const csCreds = async () => {
 // restart spends another try: 4 wrong PINs lock the crew account for 15 minutes.
 const csConfigure = async () => cs.configure(csCreds, {
   rejected: !!(await loadConfig()).creatorsphere?.pinRejected,
-  onReject: async () => { const cfg = await loadConfig(); if (cfg.creatorsphere) { cfg.creatorsphere.pinRejected = true; await saveConfig(cfg); } },
+  onReject: () => updateConfig((cfg) => { if (cfg.creatorsphere) cfg.creatorsphere.pinRejected = true; }),
 });
 await csConfigure();
 { // migrate a saved repo root (pre-monorepo) to its site folder, once, on load
@@ -896,7 +909,7 @@ async function csRoutes(req, res, m, sub, url) {
     const { project, url, board } = await readBody(req);
     const clean = cs.artifactUrl(url);
     const cwd = await projectDir(project);
-    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: cs.resolveSite(c.repo, APP_DIR), model: modelFor("fetch", await loadConfig()) }));
+    return json(res, 200, await cs.importArtifact({ bin: CLAUDE_BIN, shell: WIN, cwd, url: clean, board: board || undefined, repo: cs.resolveSite(c.repo, APP_DIR), model: modelFor("fetch", await loadConfig()), timeoutMs: importTimeout(await loadConfig()) }));
   }
   if (m === "POST" && sub === "publish") {
     const { project, app, file, target } = await readBody(req);

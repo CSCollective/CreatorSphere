@@ -297,7 +297,7 @@ function buildChatCol(col, proj) {
       let stopped = false;
       try {
         await streamChat(proj.name, text, {
-          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, job: takeJob(), effort: effort.value, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
+          mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, job: takeJob(text, proj.name), effort: effort.value, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
           onEvent: (ev) => {
             cv.feed(ev);
             const den = ev.type === "result" && ev.permission_denials || [];
@@ -490,10 +490,11 @@ async function viewCode(main, proj) {
     h("div", { class: "codewrap" }, tree, h("div", { class: "codemain" }, h("div", { class: "row" }, title, h("span", { style: "margin-left:auto" }), pubBtn, askBtn), viewer))));
 }
 
-// A job class a drafted prompt should run under, used by the next chat send only.
-const takeJob = () => { const j = ui.nextJob; ui.nextJob = undefined; return j; };
+// A drafted prompt may carry a job class. It applies only if the text sent is still the drafted text, in the same project and app.
+const pickJob = (p, text, project, app) => (p && p.text === text.trim() && p.project === project && p.app === app ? p.job : undefined);
+const takeJob = (text, project) => { const j = pickJob(ui.nextJob, text, project, ui.app); ui.nextJob = undefined; return j; };
 const draft = (project, text, job) => {
-  ui.nextJob = job;
+  ui.nextJob = job ? { job, text: text.trim(), project, app: ui.app } : undefined;
   const ta = $(".composer textarea");
   if (ui.drawer) { ui.drawer = null; renderDrawer(); }
   if (ta) { ta.value = text; ta.focus(); } else store.set("draft:" + project, text);

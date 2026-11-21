@@ -41,3 +41,7 @@ test("table is complete and valid", () => {
   assert.deepEqual(Object.keys(MODEL_TABLE), JOB_CLASSES);
   for (const v of Object.values(MODEL_TABLE)) assert.match(v, MODEL_RE);
 });
+
+test("guard rejects a repeated --model", () => {
+  assert.throws(() => spawnClaude("claude", ["--model", "opus", "--model=x"], {}), /without --model/);
+});

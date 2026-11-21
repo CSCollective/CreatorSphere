@@ -33,10 +33,8 @@ test("guard rejects missing / empty / bad / last-position --model", () => {
   const bad = [[], ["-p"], ["-p", "--model"], ["--model", ""], ["--model", "bad;rm"], ["--model=opus"], ["--model", "--effort", "opus"], ["--model", "opus\n"], ["--model", "OPUS"], ["--model", "claude-"], ["--version", "x"]];
   for (const a of bad) assert.throws(() => spawnClaude("true", a, {}), /without --model/, JSON.stringify(a));
 });
-test("guard only checks the FIRST --model (documented gap: a later one is not checked)", () => {
-  // A second --model would win in the claude CLI. Only reachable via claudePass's args param, which is internal.
-  const c = spawnClaude("true", ["--model", "opus", "--model", "evil;"], {}); c.kill();
-  const d = spawnClaude("true", ["--model", "opus", "--model=whatever"], {}); d.kill();
+test("guard rejects any extra --model / --model= occurrence", () => {
+  for (const a of [["--model", "opus", "--model", "evil;"], ["--model", "opus", "--model=whatever"], ["--model", "opus", "--model", "sonnet"]]) assert.throws(() => spawnClaude("true", a, {}), /without --model/, JSON.stringify(a));
 });
 test("validModel accepts any claude-xxx name (typo reaches the CLI)", () => { assert.equal(validModel("claude-nope-9"), "claude-nope-9"); });
 
@@ -62,6 +60,7 @@ test("Host/Origin checks on /api/models", async () => {
 });
 test("corrupt / odd config falls back to the table and PUT recovers", async () => {
   for (const c of ["{not json", "null", "[]", '"str"', '{"models":"x"}', '{"models":["opus"]}', '{"models":{"build":5,"plan":{"a":1}}}', '{"models":null}']) {
+    await fs.rm(cfgFile + ".bak", { force: true }); // the .bak fallback is covered in models-settings
     await fs.writeFile(cfgFile, c);
     const r = await api("/models"); assert.equal(r.status, 200, c);
     const j = await r.json(); assert.deepEqual(j.classes.map((x) => x.effective), ["sonnet", "sonnet", "haiku", "haiku", "opus"], c);
@@ -69,7 +68,7 @@ test("corrupt / odd config falls back to the table and PUT recovers", async () =
     const st = (await api("/models", "PUT", { id: "fetch", model: "sonnet" })).status; if (st !== 200) console.log("PUTFAIL", c, st);
   }
 });
-test("concurrent PUTs keep both updates (KNOWN DEFECT: torn write)", { todo: true }, async () => {
+test("concurrent PUTs keep both updates ", async () => {
   await fs.writeFile(cfgFile, JSON.stringify({ projects: [] }));
   await Promise.all(["build", "design", "fetch", "mechanical"].map((id) => api("/models", "PUT", { id, model: "opus" })));
   const m = JSON.parse(await fs.readFile(cfgFile, "utf8")).models;

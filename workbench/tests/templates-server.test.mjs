@@ -62,6 +62,20 @@ test("failed file write removes the draft item", async () => {
   assert.equal(fake.state.products.length, before);
 });
 
+test("failed git init removes the half-made directory and the draft", async () => {
+  const shim = await fs.mkdtemp(path.join(os.tmpdir(), "gitshim-"));
+  await fs.writeFile(path.join(shim, "git"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  const s2 = spawn(process.execPath, ["server.mjs"], { cwd: WB, env: { ...process.env, PATH: shim + path.delimiter + process.env.PATH, PORT: "4797", HOME: home, CREATORSPHERE_URL: fake.url, WORKBENCH_SECRETS: "file" }, stdio: "ignore" });
+  try {
+    for (let i = 0; i < 100; i++) { try { if ((await fetch("http://localhost:4797/api/projects")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+    const n = fake.state.products.length;
+    const r = await fetch("http://localhost:4797/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "gitfail", template: "cs-listing", creatorsphere: { kind: "product", draft: true } }) });
+    assert.ok(r.status >= 400);
+    assert.equal(fake.state.products.length, n);
+    await assert.rejects(fs.stat(projDir("gitfail")));
+  } finally { s2.kill(); }
+});
+
 test("a .workbench.json containing null does not break overview", async () => {
   assert.equal((await api("/projects", "POST", { name: "nullwb", template: "static-site" })).status, 201);
   await fs.writeFile(path.join(projDir("nullwb"), ".workbench.json"), "null");

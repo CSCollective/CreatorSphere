@@ -48,3 +48,21 @@ test("bad model or class is a 400 and leaves the file alone", async () => {
   assert.equal((await api("PUT", { id: "nope", model: "sonnet" })).status, 400);
   assert.equal(await fs.readFile(cfgFile, "utf8"), before);
 });
+
+test("config of null or a string reads as defaults, PUT still works, .bak kept", async () => {
+  for (const c of ["null", '"str"']) {
+    await fs.writeFile(cfgFile, c);
+    assert.equal((await api("GET")).status, 200);
+    assert.equal((await api("PUT", { id: "plan", model: "sonnet" })).status, 200);
+  }
+  assert.equal(JSON.parse(await fs.readFile(cfgFile, "utf8")).models.plan, "sonnet");
+  await fs.writeFile(cfgFile, "{torn");
+  assert.equal(cls((await api("GET")).body, "plan").override, "sonnet"); // fell back to .bak
+});
+test("agent model is validated", async () => {
+  const r = await fetch(BASE + "/api/projects", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "ag", template: "static-site" }) });
+  assert.equal(r.status, 201);
+  const save = (model) => fetch(BASE + "/api/projects/ag/agents", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "a1", description: "d", prompt: "p", model }) });
+  assert.equal((await save("sonnet; rm")).status, 400);
+  assert.equal((await save("haiku")).status, 201);
+});

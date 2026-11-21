@@ -366,13 +366,13 @@ export function buildBoard(html, blobs, supportJs) {
 }
 
 // The model comes from the caller (a job class in models.mjs), never from the arg lists.
-export function claudePass({ bin, shell, cwd, timeoutMs, model, args = IMPORT_ARGS }, prompt) {
+export function claudePass({ bin, shell, cwd, timeoutMs, model, args = IMPORT_ARGS, label = "pass" }, prompt) {
   return new Promise((resolve, reject) => {
     let child;
     try { child = spawnClaude(bin, ["-p", "--model", validModel(model) || modelFor("fetch"), ...args], { cwd, shell, windowsHide: true }); } catch (e) { return reject(new Error(e.message)); }
     let out = "", done = false;
     const finish = (e, v) => { if (done) return; done = true; clearTimeout(timer); e ? reject(e) : resolve(v); };
-    const timer = setTimeout(() => { child.kill("SIGKILL"); finish(new Error("timed out")); }, timeoutMs);
+    const timer = setTimeout(() => { child.kill("SIGKILL"); finish(new Error(`${label} timed out after ${Math.round(timeoutMs / 1000)} s`)); }, timeoutMs);
     child.stdout.on("data", (d) => (out += d));
     child.stderr.on("data", () => {});
     child.on("error", (e) => finish(new Error(e.message)));
@@ -392,27 +392,27 @@ export function claudePass({ bin, shell, cwd, timeoutMs, model, args = IMPORT_AR
 // One import step. Without `board` it reads canvas.json first and may return
 // { boards } for the user to pick; then call again with that board.
 // Success: { file: "design/<slug>.html" }. Any failure: 422 with IMPORT_FALLBACK.
-export async function importArtifact({ bin, shell, cwd, url, board, repo, timeoutMs = 180000, model }) {
+export async function importArtifact({ bin, shell, cwd, url, board, repo, timeoutMs = 300000, model }) {
   url = artifactUrl(url);
   const tmp = path.join(cwd, ".workbench-import", crypto.randomBytes(8).toString("hex"));
   try {
     if (board != null && (!BOARD_RE.test(board) || board === "index.html")) throw new Error("bad board name");
     const support = await fs.readFile(path.join(repo, "support.js"), "utf8").catch(() => { throw new Error(`support.js not found in ${repo}`); });
     await fs.mkdir(tmp, { recursive: true });
-    const run = async (want) => {
-      await claudePass({ bin, shell, cwd, timeoutMs, model }, importPrompt(url, tmp, want));
+    const run = async (want, label) => {
+      await claudePass({ bin, shell, cwd, timeoutMs, model, label }, importPrompt(url, tmp, want));
     };
     if (board == null) {
-      await run({ paths: ["project/canvas.json"] });
+      await run({ paths: ["project/canvas.json"] }, "reading canvas.json");
       const canvas = JSON.parse(await fs.readFile(path.join(tmp, "project", "canvas.json"), "utf8").catch(() => { throw new Error("canvas.json was not saved"); }));
       const pick = pickBoard(canvas);
       if (pick.boards) return { boards: pick.boards };
       board = pick.board;
     }
-    await run({ paths: ["project/" + board] });
+    await run({ paths: ["project/" + board] }, `reading ${board}`);
     const html = await fs.readFile(path.join(tmp, "project", board), "utf8").catch(() => { throw new Error(`${board} was not saved`); });
     const ids = blobIds(html);
-    if (ids.length) await run({ ids });
+    if (ids.length) await run({ ids }, "copying assets");
     const files = await fs.readdir(tmp);
     const blobs = {};
     for (const id of ids) {
@@ -447,6 +447,7 @@ export async function syncContract(dir, siteDir) {
     if (!wb?.creatorsphere) return "skipped";
     const text = CONTRACT_HEADER + await readContract(siteDir);
     const file = path.join(dir, "CONTRACT.md");
+    // shortcut: a hardlinked CONTRACT.md is still written in place (not reachable via git); unlink it first if that matters.
     // Never write through a symlink: replace the link itself.
     if ((await fs.lstat(file).catch(() => null))?.isSymbolicLink()) await fs.unlink(file);
     const cur = await fs.readFile(file, "utf8").catch(() => null);
