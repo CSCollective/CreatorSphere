@@ -31,7 +31,7 @@ test("old header-less CONTRACT.md is rewritten once, then 'same' (no loop)", asy
   assert.equal(await syncContract(dir, site), "updated");
   assert.equal(await syncContract(dir, site), "same"); assert.equal(await syncContract(dir, site), "same");
 });
-test("HARDLINK to outside file is overwritten in place (known gap, not reachable via git)", { todo: true }, async () => {
+test("HARDLINK to outside file is left alone and CONTRACT.md becomes a real file", async () => {
   const { site, dir, out } = await mk(); const o = path.join(out, "x.txt"); await fs.writeFile(o, "mine");
   await fs.link(o, path.join(dir, "CONTRACT.md"));
   await syncContract(dir, site);

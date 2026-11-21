@@ -447,9 +447,9 @@ export async function syncContract(dir, siteDir) {
     if (!wb?.creatorsphere) return "skipped";
     const text = CONTRACT_HEADER + await readContract(siteDir);
     const file = path.join(dir, "CONTRACT.md");
-    // shortcut: a hardlinked CONTRACT.md is still written in place (not reachable via git); unlink it first if that matters.
-    // Never write through a symlink: replace the link itself.
-    if ((await fs.lstat(file).catch(() => null))?.isSymbolicLink()) await fs.unlink(file);
+    // Never write through a symlink or a hard link (it would change a file outside the project): replace the name itself.
+    const st = await fs.lstat(file).catch(() => null);
+    if (st && (st.isSymbolicLink() || st.nlink > 1)) await fs.unlink(file);
     const cur = await fs.readFile(file, "utf8").catch(() => null);
     if (cur === text) return "same";
     await fs.writeFile(file, text);
