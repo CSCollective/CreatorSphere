@@ -55,7 +55,7 @@ const route = () => {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (p[0] === "p" && p[1]) return { project: p[1], view: p[2] || "" };
   if (p[0] === "settings") return { project: null, view: "settings" };
-  if (p[0] === "products" || p[0] === "demos") return { project: null, view: p[0] };
+  if (p[0] === "products" || p[0] === "demos" || p[0] === "master") return { project: null, view: p[0] };
   return { project: null, view: "home" };
 };
 const go = (project, view) => { location.hash = project ? `#/p/${enc(project)}` : view === "settings" ? "#/settings" : "#/"; };
@@ -77,7 +77,7 @@ async function render() {
   if (!proj) {
     renderProjectRail(r, null); renderAppRail(null);
     const page = h("div", { class: "panel page" }); main.append(page);
-    try { await ({ home: viewHome, settings: viewSettings, products: viewProducts, demos: viewDemos }[r.view] || viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+    try { await ({ home: viewHome, settings: viewSettings, products: viewProducts, demos: viewDemos, master: viewMaster }[r.view] || viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
     return;
   }
   try { ui.apps = await api(`/projects/${enc(proj.name)}/apps`); } catch { ui.apps = []; }
@@ -99,6 +99,7 @@ function renderProjectRail(r, proj) {
     h("div", { class: "rhead" }, h("div", { class: "brand lab" }, "> workbench_"),
       h("button", { class: "iconbtn", title: "Collapse or expand this list", onclick: () => { const m = !s.classList.contains("mini"); s.classList.toggle("mini", m); store.set("railMini", m ? "1" : ""); } }, "☰")),
     h("a", { class: "nav" + (!proj && r.view === "home" ? " on" : ""), href: "#/", title: "All projects" }, h("span", { class: "dot all" }, "◎"), h("span", { class: "lab" }, "All projects")),
+    h("a", { class: "nav" + (r.view === "master" ? " on" : ""), href: "#/master", title: "Plan and run work across all your projects" }, h("span", { class: "dot all" }, "✦"), h("span", { class: "lab" }, "Master chat")),
     h("button", { class: "nav", title: "New project or open a folder", onclick: guard(openNewOrOpen) }, h("span", { class: "dot plus" }, "+"), h("span", { class: "lab" }, "New / open folder")),
     h("div", { class: "lbl lab" }, "Projects"),
     ...state.projects.map((p) => h("a", { class: "nav proj" + (proj && p.name === proj.name ? " on" : ""), href: `#/p/${enc(p.name)}`, title: p.name + (p.branch ? " · " + p.branch : "") },
@@ -208,24 +209,44 @@ async function linkPart(it) {
   const err = h("p", { class: "err" });
   const dlg = h("dialog", {}, h("h2", {}, `Link to a CreatorSphere ${CS_WORD[kind]}`),
     rows.length ? h("select", { onchange: (e) => { pick = e.target.value; } }, rows.map((r) => h("option", { value: r.id }, r.name || r.title)))
-      : h("p", { class: "hint" }, "No unlinked rows. Create one on the Products screen (#/products), then link it here."), err,
+      : h("p", { class: "hint" }, "No unlinked rows. Create a new one below."), err,
     h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" }, h("button", { onclick: () => dlg.close() }, "Cancel"),
+      h("button", { title: "Fill in the basic details; it is linked to this part when saved", onclick: () => { dlg.close(); openItemEditor(kind, null, cat, async (r) => { await api(`/projects/${enc(ui.proj.name)}/items/${it.id}`, { method: "PATCH", body: { cs: { kind, id: r.id } } }); }); } }, "create a new one…"),
       h("button", { class: "go", disabled: !rows.length, onclick: async () => {
         try { await api(`/projects/${enc(ui.proj.name)}/items/${it.id}`, { method: "PATCH", body: { cs: { kind, id: pick } } }); dlg.close(); await render(); } catch (e) { err.textContent = e.message; }
       } }, "Link")));
   dlg.addEventListener("close", () => dlg.remove());
   document.body.append(dlg); dlg.showModal();
 }
+function fillChat(text) {
+  const box = $(".composer textarea") || $("textarea");
+  if (!box) return toast("Open a chat first.");
+  box.value = text; box.focus();
+}
+// Demo part: a wireframe made with Claude, published as a client demo, alone or tied to a portfolio entry.
+function demoButtons(it) {
+  const base = `/projects/${enc(ui.proj.name)}/items/${it.id}`;
+  const entries = ui.apps.filter((a) => a.item?.type === "portfolio" && a.item.cs);
+  let pick = it.cs ? "__keep" : "";
+  const sel = h("select", { title: "Tie this demo to a portfolio entry, or leave it standalone", onchange: (e) => { pick = e.target.value; } },
+    it.cs ? h("option", { value: "__keep" }, "keep its link") : null, h("option", { value: "" }, "standalone"),
+    entries.map((a) => h("option", { value: a.item.cs.id }, a.item.title)));
+  return [sel,
+    h("button", { title: "Puts a short prompt in the chat box; you press send", onclick: () => fillChat(`Make a single-file wireframe mock-up for the demo "${it.title}" in ${it.folder}/index.html: HTML, CSS and JS inline, no external files, simple boxes and labels.`) }, "Design with Claude"),
+    h("button", { class: "go", onclick: guard(async () => {
+      const r = await api(base + "/publish", { method: "POST", body: pick === "__keep" ? {} : { project_id: pick || null } });
+      toast("Demo published. Share it from CreatorSphere." + (r.warnings?.length ? " " + r.warnings.join(" ") : "")); await render();
+    }) }, "Publish demo")];
+}
+function designButtons(it) {
+  return [h("button", { title: "Puts a short prompt in the chat box; you press send", onclick: () => fillChat(`Create the design assets for "${it.title}" in ${it.folder}: images as SVG or HTML, plus a short note of the colours and fonts used.`) }, "Design with Claude"),
+    h("button", { onclick: () => openTab("design") }, "Open Design tab")];
+}
 // Page actions for a listing or portfolio part. Nothing here starts Claude: the button only fills the chat box.
 function pageButtons(it) {
   const base = `/projects/${enc(ui.proj.name)}/items/${it.id}`;
   const what = it.type === "listing" ? "product" : "portfolio";
-  const draft = () => {
-    const box = $(".composer textarea") || $("textarea");
-    if (!box) return toast("Open a chat first.");
-    box.value = `Design the custom ${what} page for "${it.title}" in ${it.folder}/index.html. Follow CONTRACT.md. Use what the app in this project shows.`;
-    box.focus();
-  };
+  const draft = () => fillChat(`Design the custom ${what} page for "${it.title}" in ${it.folder}/index.html. Follow CONTRACT.md. Use what the app in this project shows.`);
   const publish = guard(async () => {
     const r = await api(base + "/publish", { method: "POST" });
     toast("Published." + (r.warnings?.length ? " " + r.warnings.join(" ") : ""));
@@ -243,7 +264,7 @@ function itemBar() {
   return h("div", { class: "row itembar", style: "padding:8px 12px;border-bottom:1px solid var(--line);align-items:center" },
     h("b", {}, a.kind), h("span", { class: "hint" }, it.title + (it.cs ? ` · linked to the CreatorSphere ${CS_WORD[it.cs.kind]}` : CS_OF[it.type] ? " · not linked yet" : "")),
     h("span", { class: "grow" }),
-    it.type === "listing" || it.type === "portfolio" ? pageButtons(it) : null,
+    it.type === "listing" || it.type === "portfolio" ? pageButtons(it) : it.type === "demo" ? demoButtons(it) : it.type === "design" ? designButtons(it) : null,
     it.cs && h("a", { class: "btn", href: it.cs.kind === "demo" ? "#/demos" : "#/products" }, "Manage on CreatorSphere"),
     h("button", { class: "danger", onclick: () => removePart(ui.proj, it) }, "Remove…"));
 }
@@ -815,6 +836,73 @@ function previewPane(proj, toAndroid) {
   return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
     h("div", { class: "row" }, startBtn, stopBtn, reload, openTab, h("button", { title: "Open the page in a hidden browser and report errors", onclick: runCheck }, "check for errors")), errBox, checkBox, urlLine, frameWrap,
     h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
+}
+// ---------- master chat: plan across projects, run through each project's own chats ----------
+async function viewMaster(main) {
+  let mode = store.get("masterMode", "plan"), data = await api("/master"), busy = false, sel = null;
+  const MODE_HELP = { plan: "Plan: describe what you want across your projects. Claude (Opus) proposes tasks. Nothing runs.",
+    build: "Build: review the plan, change it by typing, then approve to run the tasks in each project's own chat.",
+    ask: "Ask: questions about your projects. Read-only, nothing changes." };
+  const log = h("div", { class: "mlog", style: "max-height:46vh;overflow:auto" }), card = h("div"), tabs = h("div", { class: "tabs" });
+  const box = h("textarea", { rows: 3, style: "width:100%" });
+  const send = h("button", { class: "go" }, "send");
+  const drawTabs = () => tabs.replaceChildren(...[["plan", "Plan"], ["build", "Build"], ["ask", "Ask"]].map(([k, t]) => h("button", { class: "tab" + (k === mode ? " on" : ""), onclick: () => { mode = k; store.set("masterMode", k); drawAll(); } }, t)));
+  const drawLog = () => {
+    log.replaceChildren(...data.messages.map((m) => m.r === "me" ? h("div", { class: "me", style: "margin:8px 0" }, h("small", { class: "hint" }, m.mode + " · "), m.t)
+      : m.r === "note" ? h("p", { class: "hint" }, m.t) : (() => { const d = h("div", { class: "ai", style: "margin:8px 0" }); renderMd(m.t.replace(/```tasks[\s\S]*?```/g, "").trim(), d); return d; })()));
+    log.scrollTop = log.scrollHeight;
+  };
+  const pick = () => { const p = data.plan; if (!sel || sel.plan !== p?.id) sel = { plan: p?.id, ids: new Set((p?.tasks || []).filter((t) => t.status !== "done").map((t) => t.id)) }; return sel; };
+  const drawCard = () => {
+    const p = data.plan;
+    if (!p) return card.replaceChildren(h("p", { class: "hint" }, "No plan yet. Use Plan mode to make one."));
+    const s = pick(), running = p.state === "running" || data.running;
+    card.replaceChildren(h("div", { class: "card", style: "padding:12px;margin:10px 0" },
+      h("div", { class: "row" }, h("b", { class: "grow" }, `Plan · ${p.state}`),
+        running ? h("button", { class: "danger", onclick: guard(async () => { await api("/master/stop", { method: "POST", body: {} }); await refresh(); }) }, "stop")
+          : h("button", { class: "go", disabled: mode !== "build", title: mode === "build" ? "" : "Switch to Build mode to run", onclick: guard(async () => {
+            if (!s.ids.size) return toast("Pick at least one task.");
+            if (!confirm(`Run ${s.ids.size} task${s.ids.size === 1 ? "" : "s"}? Each runs in its project's chat and can edit files.`)) return;
+            data = await api("/master/run", { method: "POST", body: { planId: p.id, taskIds: [...s.ids] } }); drawAll(); startPolling(refresh);
+          }) }, "approve & run")),
+      p.tasks.map((t) => h("div", { class: "row", style: "align-items:flex-start;margin-top:8px" },
+        h("input", { type: "checkbox", style: "width:18px;height:18px;min-height:0;flex:none;margin-top:3px", disabled: running, checked: s.ids.has(t.id), onchange: (e) => { e.target.checked ? s.ids.add(t.id) : s.ids.delete(t.id); } }),
+        h("div", { class: "grow" }, h("div", {}, h("b", {}, t.project), t.app ? h("span", { class: "hint mono" }, " / " + t.app) : null, t.agent ? h("span", { class: "chip" }, "agent: " + t.agent) : null, " ", h("span", { class: "chip" }, t.status)),
+          h("div", { class: "hint" }, t.task), t.error ? h("div", { class: "err" }, t.error) : null),
+        t.chatId ? h("a", { class: "btn", href: `#/p/${enc(t.project)}`, onclick: () => store.set("app:" + t.project, t.app) }, "open project") : null))));
+  };
+  const refresh = async () => { data = await api("/master"); drawLog(); drawCard(); if (!data.running && data.plan?.state !== "running") stopPolling(); };
+  const drawAll = () => { drawTabs(); box.placeholder = { plan: "What do you want done across your projects?", build: "Tell the master what to change in the plan…", ask: "Ask about your projects…" }[mode]; hint.textContent = MODE_HELP[mode]; drawLog(); drawCard(); };
+  const hint = h("p", { class: "hint" });
+  send.onclick = guard(async () => {
+    const prompt = box.value.trim();
+    if (!prompt || busy) return;
+    busy = true; send.disabled = true; box.value = "";
+    data.messages.push({ r: "me", t: prompt, mode }); drawLog();
+    const live = h("div", { class: "ai", style: "margin:8px 0" }, h("span", { class: "hint" }, "thinking…")); log.append(live);
+    try {
+      const res = await fetch("/api/master/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt, mode }) });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
+      const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", text = "";
+      for (;;) {
+        const { value, done } = await reader.read(); if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i; while ((i = buf.indexOf("\n\n")) >= 0) {
+          const line = buf.slice(0, i).replace(/^data: /, ""); buf = buf.slice(i + 2);
+          try { const ev = JSON.parse(line);
+            if (ev.type === "assistant") for (const b of ev.message?.content || []) if (b.type === "text" && b.text) { text += (text ? "\n" : "") + b.text; live.replaceChildren(); renderMd(text.replace(/```tasks[\s\S]*?```/g, "").trim(), live); }
+            if (ev.type === "fatal") throw new Error(ev.text);
+          } catch (e) { if (e.message && !(e instanceof SyntaxError)) throw e; }
+        }
+      }
+    } finally { busy = false; send.disabled = false; await refresh().catch(() => {}); }
+  });
+  box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send.click(); } });
+  main.append(h("div", { class: "pad" }, h("div", { class: "row" }, h("h1", { class: "grow" }, "Master chat"),
+    h("button", { onclick: guard(async () => { if (confirm("Clear this conversation and plan?")) { await api("/master", { method: "DELETE" }); data = await api("/master"); sel = null; drawAll(); } }) }, "new conversation")),
+    tabs, hint, log, card, box, h("div", { class: "row", style: "justify-content:flex-end;margin-top:8px" }, send)));
+  drawAll();
+  if (data.running || data.plan?.state === "running") startPolling(refresh);
 }
 let pollId = null;
 const intervals = [];
@@ -1742,7 +1830,7 @@ async function viewProducts(main) {
   main.firstChild.append(section("product", "Listings", cat.products), section("project", "Portfolio", cat.projects));
 }
 
-function openItemEditor(kind, row, cat) {
+function openItemEditor(kind, row, cat, onSaved) {
   const isP = kind === "product";
   const d = row ? structuredClone(row) : isP ? { name: "", cat: "", price_amount: "", price_from: false, digital: false, blurb: "", description: "", specs: [], images: [], makers: [] } : { title: "", client: "", year: "", blurb: "", image: null, services: [], crew: [] };
   let changed = false;
@@ -1791,7 +1879,9 @@ function openItemEditor(kind, row, cat) {
   const run = async (fn) => { err.textContent = ""; try { await fn(); changed = true; draw(); } catch (e) { fail(e); } };
   const save = (publish) => run(async () => {
     const r = await api("/creatorsphere/save", { method: "POST", body: { kind, id: row?.id || null, data: d, publish } });
+    const fresh = !row?.id;
     row = r; Object.assign(d, r);
+    if (fresh && onSaved) { const f = onSaved; onSaved = null; await f(r); }
     toast(publish === true ? "Published" : publish === false ? "Unpublished" : "Saved");
   });
   const q = () => `kind=${kind}&id=${enc(row.id)}`;

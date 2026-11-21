@@ -18,6 +18,7 @@ Four floating panels (collapse to icons below ~1100px):
    - A Product Listing or Portfolio Entry part can link to one CreatorSphere row. **Publish custom page** sends the part's `index.html` as that row's custom page, replacing the default page; **Default page** goes back. **Design with Claude** only fills the chat box. The Preview tab shows the page in the shop frame.
    - **Remove…** on a part, and the bin at the bottom of the rail for a whole project, show a warning and need the name typed. They delete the linked CreatorSphere row (a demo is revoked), and for a project every part's row. Folders on your computer are never deleted. If CreatorSphere can't be reached, nothing is removed.
 3. **Chat + git:** branch, ahead/behind, Fetch / Pull / Push, and an "uncommitted changes, review & commit" bar that opens the Git view as a drawer. Multiple chats per app (new, rename, delete, history). Chat titles, session ids and transcripts are stored in `~/ClaudeWorkbench/chats.json` and `chats/`, never in the project. Mode and subagent pickers, plus "+ agent" (opens the agents/skills form, saved to `.claude/`).
+   - **Demo** parts publish their `index.html` as a client demo (**Publish demo**), standalone or tied to a portfolio entry; **Design/Theming** parts open the Design tab. **Design with Claude** only fills the chat box.
 4. **Workspace tabs:** Preview (device frames), Code (read-only tree and viewer; no dotfiles, node_modules or secret-looking files), Architecture, Design, Database, Emulator (Android projects only), Links.
 
 ## What works
@@ -35,9 +36,12 @@ Four floating panels (collapse to icons below ~1100px):
 
 A linked project's `CONTRACT.md` is refreshed from `site/docs/custom-page-contract.md` every time the project opens, under a first-line comment saying so. Edits to it are overwritten; change the source or put notes in `CLAUDE.md`. A symlinked `CONTRACT.md` is replaced by a real file, never written through.
 
+## Master chat
+`Master chat` in the left rail plans and runs work across all projects. It sees a short digest of every project (name, stack, branch, parts, agents, first lines of CLAUDE.md), sent only when it changes; it never reads whole projects. Three modes: **Plan** (Opus, proposes a task list, nothing runs), **Build** (change the plan by typing, then **approve & run**), **Ask** (read-only questions, Sonnet). Approved tasks run one after another, each in a new chat of its own project (Sonnet, accept-edits mode, optional agent), so every change is visible in that project's chat; **stop** ends the running task. The master itself never edits files. Plan and chat state live in `~/ClaudeWorkbench/master.json`.
+
 ## Models
 
-Every `claude` run gets an explicit `--model` from a job class (`models.mjs`; `spawnClaude` throws without one): build = sonnet (chat, SQL, analysis, PR drafts, conflict fixes), design = sonnet, fetch = haiku (artifact pull, list, import), mechanical = haiku (commit messages, diagram explanations), plan = opus (chat in plan permission mode). Settings > Models overrides each class; a model picked in a chat or an agent beats Settings, which beats the built-in table.
+Every `claude` run gets an explicit `--model` from a job class (`models.mjs`; `spawnClaude` throws without one): build = sonnet (chat, SQL, analysis, PR drafts, conflict fixes), design = sonnet, fetch = haiku (artifact pull, list, import), mechanical = haiku (commit messages, diagram explanations), plan = opus (chat in plan permission mode, master Plan mode). Settings > Models overrides each class; a model picked in a chat or an agent beats Settings, which beats the built-in table.
 
 ## Production database guardrails
 Reads use Supabase's read-only endpoint. Sensitive-looking columns (email, phone, token...) are hidden by default. Changes need an unlock (type the project name, 15 minutes), only INSERT/UPDATE/DELETE with a WHERE are allowed, each is previewed with EXPLAIN and confirmed, and DROP/TRUNCATE/ALTER/GRANT/CREATE are always blocked. Every statement is logged to `~/ClaudeWorkbench/audit.log`.

@@ -490,19 +490,28 @@ async function removeAllItems(project) {
   if (failed.length) throw httpError(502, "Couldn't remove: " + failed.join("; ") + ". The project stays listed.");
 }
 // Publish the part's index.html as the custom page of its linked product or portfolio entry, or go back to the default page.
-async function itemPage(project, id, action) {
+async function itemPage(project, id, action, body = {}) {
   const it = (await itemStore.list(project)).find((x) => x.id === id);
   if (!it) throw httpError(404, "Part not found.");
-  if (!it.cs || it.cs.kind === "demo") throw httpError(400, "Link or create the CreatorSphere listing first.");
+  const readPage = async () => {
+    const dir = await scopedDir(project, it.folder); // refuses a folder that leaves the project
+    try { return await fs.readFile(path.join(dir, "index.html")); } catch { throw httpError(400, `There is no ${it.folder}/index.html to publish yet.`); }
+  };
+  if (it.type === "demo") { // a demo part publishes its page as a client demo, standalone or tied to a portfolio entry
+    if (action !== "publish") throw httpError(400, "Demos have no default page.");
+    const link = "project_id" in body ? { project_id: body.project_id || null } : {};
+    const r = await cs.publish(await readPage(), { kind: "demo", id: it.cs?.id, title: it.title, ...(it.cs ? {} : link) });
+    if (!it.cs) await itemStore.update(project, id, { cs: { kind: "demo", id: r.id } });
+    else if ("project_id" in link) await cs.demoAction("link", it.cs.id, link.project_id);
+    return r;
+  }
+  if (!it.cs) throw httpError(400, "Link or create the CreatorSphere listing first.");
   if (action === "revert") return cs.clearPage(it.cs.kind, it.cs.id);
-  const dir = await scopedDir(project, it.folder); // refuses a folder that leaves the project
-  let html;
-  try { html = await fs.readFile(path.join(dir, "index.html")); } catch { throw httpError(400, `There is no ${it.folder}/index.html to publish yet.`); }
-  return cs.publish(html, { kind: it.cs.kind, id: it.cs.id });
+  return cs.publish(await readPage(), { kind: it.cs.kind, id: it.cs.id });
 }
 async function itemRoutes(req, res, m, project, id, action, url) {
   await projectDir(project);
-  if (id && m === "POST" && (action === "publish" || action === "revert")) return json(res, 200, await itemPage(project, id, action));
+  if (id && m === "POST" && (action === "publish" || action === "revert")) return json(res, 200, await itemPage(project, id, action, action === "publish" ? await readBody(req) : {}));
   if (!id && m === "GET") return json(res, 200, await itemStore.list(project));
   if (!id && m === "POST") return json(res, 201, await createItem(project, await readBody(req)));
   if (id && m === "PATCH") { const b = await readBody(req); return json(res, 200, await itemStore.update(project, id, { ...("title" in b ? { title: b.title } : {}), ...("cs" in b ? { cs: b.cs } : {}) })); }

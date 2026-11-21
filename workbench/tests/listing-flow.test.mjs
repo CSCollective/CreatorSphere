@@ -96,7 +96,29 @@ test("a folder that leaves the project is refused", async () => {
   assert.equal(saves().length, 0);
 });
 
-test("a demo part cannot publish a page", async () => {
-  const it = (await api("/projects/Music/items", "POST", { type: "demo", title: "D" })).body;
-  assert.equal((await api(`/projects/Music/items/${it.id}/publish`, "POST")).status, 400);
+const demoPart = async () => (await api("/projects/Music/items", "POST", { type: "demo", title: "Wireframe" })).body;
+
+test("a demo part publishes as a client demo, standalone, and links itself", async () => {
+  const it = await demoPart(); await page(it, "<h1>wire</h1>");
+  const r = await api(`/projects/Music/items/${it.id}/publish`, "POST", {});
+  assert.equal(r.status, 200, JSON.stringify(r.body));
+  assert.equal(fake.state.demos.length, 1);
+  assert.equal(fake.state.demos[0].title, "Wireframe");
+  assert.equal(fake.state.demos[0].project_id, null);
+  assert.deepEqual((await api("/projects/Music/items")).body[0].cs, { kind: "demo", id: fake.state.demos[0].id });
+});
+
+test("a demo part can be tied to a portfolio entry, and republish keeps one demo", async () => {
+  fake.state.projects = [{ id: "j1", title: "Case", published: true, services: [], crew: [CREW_ID] }];
+  const it = await demoPart(); await page(it, "<h1>wire</h1>");
+  await api(`/projects/Music/items/${it.id}/publish`, "POST", { project_id: "j1" });
+  assert.equal(fake.state.demos[0].project_id, "j1");
+  await api(`/projects/Music/items/${it.id}/publish`, "POST", { project_id: null });
+  assert.equal(fake.state.demos.length, 1);
+  assert.equal(fake.state.demos[0].project_id, null);
+});
+
+test("a demo has no default page to go back to", async () => {
+  const it = await demoPart();
+  assert.equal((await api(`/projects/Music/items/${it.id}/revert`, "POST")).status, 400);
 });
