@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { startFake, CREW_ID } from "./fake-supabase.mjs";
 
 const WB = fileURLToPath(new URL("../", import.meta.url));
-const PORT = 4793, BASE = `http://localhost:${PORT}`;
+const PORT = 4821, BASE = `http://localhost:${PORT}`;
 let fake, srv, home, site, proj;
 const api = async (p, method = "GET", body) => {
   const r = await fetch(BASE + "/api" + p, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
