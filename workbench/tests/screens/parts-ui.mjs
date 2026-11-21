@@ -18,7 +18,7 @@ const site = await fs.mkdtemp(path.join(os.tmpdir(), "wb-uisite-"));
 await fs.mkdir(path.join(site, "docs")); await fs.writeFile(path.join(site, "support.js"), ""); await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "c\n");
 await fs.writeFile(path.join(proj, "package.json"), "{}");
 fake.state.products = [{ id: "p1", name: "Choon Deck", cat: "print", price_amount: 5, published: true, makers: [], custom_html: null }];
-const srv = spawn(process.execPath, ["server.mjs"], { cwd: WB, env: { ...process.env, PORT: String(PORT), HOME: home, CREATORSPHERE_URL: fake.url, WORKBENCH_SECRETS: "file", CLAUDE_BIN: path.join(WB, "tests/fake-claude.mjs"), FAKE_FIXTURE: os.tmpdir(), FAKE_TASKS: '[{"project":"Music","task":"add a readme"}]' }, stdio: "ignore" });
+const srv = spawn(process.execPath, ["server.mjs"], { cwd: WB, env: { ...process.env, PORT: String(PORT), HOME: home, CREATORSPHERE_URL: fake.url, WORKBENCH_SECRETS: "file", CLAUDE_BIN: path.join(WB, "tests/fake-claude.mjs"), FAKE_FIXTURE: os.tmpdir(), FAKE_TASKS: '[{"task":"add a readme"}]' }, stdio: "ignore" });
 const api = (p, method = "GET", body) => fetch(BASE + "/api" + p, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) }).then((r) => r.json());
 for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + "/api/projects")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
 await api("/creatorsphere", "PUT", { crewId: CREW_ID, pin: "123456", repo: site });
@@ -68,15 +68,15 @@ try {
   await d2.locator("input").nth(1).fill("Print");
   await d2.locator("button.go").click();
   await page.waitForFunction(() => document.querySelector(".itembar")?.innerText.includes("Print"));
-  // master chat: plan, then approve and run in Build mode
-  await page.goto(BASE + "/#/master");
-  await page.waitForSelector("textarea");
-  assert.equal(await page.locator('#sidebar a[href="#/master"]').count(), 1);
-  await page.locator("textarea").fill("FAKEPLAN do it");
-  await page.locator("button.go", { hasText: "send" }).click();
+  // master chat of this project: plan, then approve and run in Build mode
+  assert.equal(await page.locator('#sidebar a[href="#/master"]').count(), 0, "no global master");
+  await page.locator("button.tab", { hasText: "Master" }).click();
+  await page.waitForSelector(".wbody textarea");
+  await page.locator(".wbody textarea").fill("FAKEPLAN do it");
+  await page.locator(".wbody button.go", { hasText: "send" }).click();
   await page.waitForSelector("button.go:has-text('approve & run')");
   assert.equal(await page.locator("button.go:has-text('approve & run')").isDisabled(), true, "plan mode cannot run");
-  await page.locator("button.tab", { hasText: "Build" }).click();
+  await page.locator(".wbody button.tab", { hasText: "Build" }).click();
   page.on("dialog", (x) => x.accept());
   await page.screenshot({ path: path.join(out, "master.png") });
   await page.locator("button.go:has-text('approve & run')").click();

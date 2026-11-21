@@ -13,24 +13,21 @@ export function parseTasks(text) {
   let arr;
   try { arr = JSON.parse(blocks[blocks.length - 1][1]); } catch { return null; }
   if (!Array.isArray(arr)) return null;
-  return arr.slice(0, MAX_TASKS).filter((t) => t && typeof t.project === "string" && typeof t.task === "string" && t.task.trim())
-    .map((t) => ({ project: t.project, app: typeof t.app === "string" ? t.app : "", agent: typeof t.agent === "string" ? t.agent : "", task: t.task.trim().slice(0, MAX_TASK) }));
+  return arr.slice(0, MAX_TASKS).filter((t) => t && typeof t.task === "string" && t.task.trim())
+    .map((t) => ({ app: typeof t.app === "string" ? t.app : "", agent: typeof t.agent === "string" ? t.agent : "", task: t.task.trim().slice(0, MAX_TASK) }));
 }
 
-// projects: [{ name, stack, branch, parts: [{type, title, linked}], agents: [], notes }]
-export function buildDigest(projects) {
-  const lines = projects.map((p) => {
-    const parts = p.parts.length ? p.parts.map((x) => `${x.type}:${x.title}${x.linked ? "(linked)" : ""}`).join(", ") : "none";
-    return `- ${p.name} [${p.stack || "?"}${p.branch ? ", " + p.branch : ""}] parts: ${parts}${p.agents.length ? " | agents: " + p.agents.join(", ") : ""}${p.notes ? "\n  notes: " + p.notes.replace(/\s+/g, " ").slice(0, 300) : ""}`;
-  });
-  return lines.join("\n").slice(0, DIGEST_MAX);
+// One project: { stack, branch, notes, agents: [], parts: [{ folder, name, kind, linked }] }
+export function buildDigest(name, p) {
+  const parts = p.parts.length ? p.parts.map((x) => `${x.folder || "(root)"}=${x.name} [${x.kind}]${x.linked ? " (linked)" : ""}`).join("; ") : "none";
+  return `${name} [${p.stack || "?"}${p.branch ? ", " + p.branch : ""}]\nparts (folder=name): ${parts}${p.agents.length ? "\nagents: " + p.agents.join(", ") : ""}${p.notes ? "\nnotes: " + p.notes.replace(/\s+/g, " ").slice(0, 600) : ""}`.slice(0, DIGEST_MAX);
 }
 export const digestHash = (d) => crypto.createHash("sha1").update(d).digest("hex").slice(0, 12);
 
 export function preface(mode, digest, withDigest) {
-  const common = withDigest ? `Projects (digest, do not ask for more detail unless needed):\n${digest}\n\n` : "";
+  const common = withDigest ? `The project (digest; do not ask for more detail unless needed):\n${digest}\n\n` : "";
   if (mode === "ask") return common + "Answer the question from the digest and the conversation. You cannot change anything. Be brief.\n\n";
-  return common + 'You plan work across the projects above. Another assistant will do each task inside its project, so write each task so it stands alone. End your reply with ONE fenced block:\n```tasks\n[{"project":"<exact name>","app":"<optional part folder>","agent":"<optional agent name>","task":"<what to do>"}]\n```\nOnly list tasks that are needed. Nothing runs until the user approves.\n\n';
+  return common + 'You are the master of this project and plan work across its parts. A separate chat for each part does each task, so write each task so it stands alone. End your reply with ONE fenced block:\n```tasks\n[{"app":"<part folder from the digest, empty for the project root>","agent":"<optional agent name>","task":"<what to do>"}]\n```\nOnly list tasks that are needed. Nothing runs until the user approves.\n\n';
 }
 
 export function createMasterStore(file) {

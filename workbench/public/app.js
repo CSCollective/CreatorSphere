@@ -47,7 +47,7 @@ const store = {
 const enc = encodeURIComponent;
 const topbar = () => document.createDocumentFragment(); // old per-page top bars are gone; panels carry their own headers
 const ui = { project: null, proj: null, app: "", apps: [], tab: "preview", drawer: null, chatId: null, gitTimer: null };
-const TABS = [["preview", "Preview"], ["code", "Code"], ["diagrams", "Architecture"], ["design", "Design"], ["db", "Database"], ["links", "Links"]];
+const TABS = [["master", "Master"], ["preview", "Preview"], ["code", "Code"], ["diagrams", "Architecture"], ["design", "Design"], ["db", "Database"], ["links", "Links"]];
 const hueOf = (s) => { let x = 0; for (const c of s || "") x = (x * 31 + c.charCodeAt(0)) % 360; return x; };
 const dotEl = (name, cls = "") => h("span", { class: "dot " + cls, style: `background:hsl(${hueOf(name)} 55% 38%)` }, (name || "?")[0].toUpperCase());
 
@@ -55,7 +55,7 @@ const route = () => {
   const p = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
   if (p[0] === "p" && p[1]) return { project: p[1], view: p[2] || "" };
   if (p[0] === "settings") return { project: null, view: "settings" };
-  if (p[0] === "products" || p[0] === "demos" || p[0] === "master") return { project: null, view: p[0] };
+  if (p[0] === "products" || p[0] === "demos") return { project: null, view: p[0] };
   return { project: null, view: "home" };
 };
 const go = (project, view) => { location.hash = project ? `#/p/${enc(project)}` : view === "settings" ? "#/settings" : "#/"; };
@@ -77,7 +77,7 @@ async function render() {
   if (!proj) {
     renderProjectRail(r, null); renderAppRail(null);
     const page = h("div", { class: "panel page" }); main.append(page);
-    try { await ({ home: viewHome, settings: viewSettings, products: viewProducts, demos: viewDemos, master: viewMaster }[r.view] || viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
+    try { await ({ home: viewHome, settings: viewSettings, products: viewProducts, demos: viewDemos }[r.view] || viewHome)(page); } catch (e) { page.append(h("div", { class: "pad" }, h("p", { class: "err" }, e.message))); }
     return;
   }
   try { ui.apps = await api(`/projects/${enc(proj.name)}/apps`); } catch { ui.apps = []; }
@@ -99,7 +99,6 @@ function renderProjectRail(r, proj) {
     h("div", { class: "rhead" }, h("div", { class: "brand lab" }, "> workbench_"),
       h("button", { class: "iconbtn", title: "Collapse or expand this list", onclick: () => { const m = !s.classList.contains("mini"); s.classList.toggle("mini", m); store.set("railMini", m ? "1" : ""); } }, "☰")),
     h("a", { class: "nav" + (!proj && r.view === "home" ? " on" : ""), href: "#/", title: "All projects" }, h("span", { class: "dot all" }, "◎"), h("span", { class: "lab" }, "All projects")),
-    h("a", { class: "nav" + (r.view === "master" ? " on" : ""), href: "#/master", title: "Plan and run work across all your projects" }, h("span", { class: "dot all" }, "✦"), h("span", { class: "lab" }, "Master chat")),
     h("button", { class: "nav", title: "New project or open a folder", onclick: guard(openNewOrOpen) }, h("span", { class: "dot plus" }, "+"), h("span", { class: "lab" }, "New / open folder")),
     h("div", { class: "lbl lab" }, "Projects"),
     ...state.projects.map((p) => h("a", { class: "nav proj" + (proj && p.name === proj.name ? " on" : ""), href: `#/p/${enc(p.name)}`, title: p.name + (p.branch ? " · " + p.branch : "") },
@@ -301,7 +300,7 @@ async function refreshPanels() { await Promise.all([renderDrawer(), gitBarRefres
 
 // ----- right column: tabs -----
 const tabLink = (label, tab, cls = "btn") => h("a", { class: cls, href: "#", onclick: (e) => { e.preventDefault(); openTab(tab); } }, label);
-const TAB_VIEWS = { preview: (b, p) => b.append(previewSwitch(p)), code: (b, p) => viewCode(b, p), diagrams: (b, p) => viewDiagrams(b, p), design: (b, p) => viewDesign(b, p), db: (b, p) => viewDb(b, p), links: (b, p) => viewLinks(b, p) };
+const TAB_VIEWS = { master: (b, p) => viewMaster(b, p), preview: (b, p) => b.append(previewSwitch(p)), code: (b, p) => viewCode(b, p), diagrams: (b, p) => viewDiagrams(b, p), design: (b, p) => viewDesign(b, p), db: (b, p) => viewDb(b, p), links: (b, p) => viewLinks(b, p) };
 function buildWorkCol(col, proj) {
   ui.tabsEl = h("div", { class: "tabs wtabs" });
   ui.workBody = h("div", { class: "wbody" });
@@ -838,11 +837,12 @@ function previewPane(proj, toAndroid) {
     h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
 }
 // ---------- master chat: plan across projects, run through each project's own chats ----------
-async function viewMaster(main) {
-  let mode = store.get("masterMode", "plan"), data = await api("/master"), busy = false, sel = null;
-  const MODE_HELP = { plan: "Plan: describe what you want across your projects. Claude (Opus) proposes tasks. Nothing runs.",
-    build: "Build: review the plan, change it by typing, then approve to run the tasks in each project's own chat.",
-    ask: "Ask: questions about your projects. Read-only, nothing changes." };
+async function viewMaster(main, proj) {
+  const base = `/projects/${enc(proj.name)}/master`;
+  let mode = store.get("masterMode", "plan"), data = await api(base), busy = false, sel = null;
+  const MODE_HELP = { plan: "Plan: describe what you want for this project. Claude (Opus) proposes tasks for its parts. Nothing runs.",
+    build: "Build: review the plan, change it by typing, then approve to run each task in a new chat of its part.",
+    ask: "Ask: questions about this project. Read-only, nothing changes." };
   const log = h("div", { class: "mlog", style: "max-height:46vh;overflow:auto" }), card = h("div"), tabs = h("div", { class: "tabs" });
   const box = h("textarea", { rows: 3, style: "width:100%" });
   const send = h("button", { class: "go" }, "send");
@@ -859,20 +859,20 @@ async function viewMaster(main) {
     const s = pick(), running = p.state === "running" || data.running;
     card.replaceChildren(h("div", { class: "card", style: "padding:12px;margin:10px 0" },
       h("div", { class: "row" }, h("b", { class: "grow" }, `Plan · ${p.state}`),
-        running ? h("button", { class: "danger", onclick: guard(async () => { await api("/master/stop", { method: "POST", body: {} }); await refresh(); }) }, "stop")
+        running ? h("button", { class: "danger", onclick: guard(async () => { await api(base + "/stop", { method: "POST", body: {} }); await refresh(); }) }, "stop")
           : h("button", { class: "go", disabled: mode !== "build", title: mode === "build" ? "" : "Switch to Build mode to run", onclick: guard(async () => {
             if (!s.ids.size) return toast("Pick at least one task.");
-            if (!confirm(`Run ${s.ids.size} task${s.ids.size === 1 ? "" : "s"}? Each runs in its project's chat and can edit files.`)) return;
-            data = await api("/master/run", { method: "POST", body: { planId: p.id, taskIds: [...s.ids] } }); drawAll(); startPolling(refresh);
+            if (!confirm(`Run ${s.ids.size} task${s.ids.size === 1 ? "" : "s"}? Each runs in a new chat of its part and can edit files.`)) return;
+            data = await api(base + "/run", { method: "POST", body: { planId: p.id, taskIds: [...s.ids] } }); drawAll(); startPolling(refresh);
           }) }, "approve & run")),
       p.tasks.map((t) => h("div", { class: "row", style: "align-items:flex-start;margin-top:8px" },
         h("input", { type: "checkbox", style: "width:18px;height:18px;min-height:0;flex:none;margin-top:3px", disabled: running, checked: s.ids.has(t.id), onchange: (e) => { e.target.checked ? s.ids.add(t.id) : s.ids.delete(t.id); } }),
-        h("div", { class: "grow" }, h("div", {}, h("b", {}, t.project), t.app ? h("span", { class: "hint mono" }, " / " + t.app) : null, t.agent ? h("span", { class: "chip" }, "agent: " + t.agent) : null, " ", h("span", { class: "chip" }, t.status)),
+        h("div", { class: "grow" }, h("div", {}, h("b", {}, t.app || "project root"), t.agent ? h("span", { class: "chip" }, "agent: " + t.agent) : null, " ", h("span", { class: "chip" }, t.status)),
           h("div", { class: "hint" }, t.task), t.error ? h("div", { class: "err" }, t.error) : null),
-        t.chatId ? h("a", { class: "btn", href: `#/p/${enc(t.project)}`, onclick: () => store.set("app:" + t.project, t.app) }, "open project") : null))));
+        t.chatId ? h("button", { onclick: () => { store.set("tab:" + proj.name, "preview"); selectApp(t.app); } }, "open part") : null))));
   };
-  const refresh = async () => { data = await api("/master"); drawLog(); drawCard(); if (!data.running && data.plan?.state !== "running") stopPolling(); };
-  const drawAll = () => { drawTabs(); box.placeholder = { plan: "What do you want done across your projects?", build: "Tell the master what to change in the plan…", ask: "Ask about your projects…" }[mode]; hint.textContent = MODE_HELP[mode]; drawLog(); drawCard(); };
+  const refresh = async () => { data = await api(base); drawLog(); drawCard(); if (!data.running && data.plan?.state !== "running") stopPolling(); };
+  const drawAll = () => { drawTabs(); box.placeholder = { plan: "What do you want done in this project?", build: "Tell the master what to change in the plan…", ask: "Ask about this project…" }[mode]; hint.textContent = MODE_HELP[mode]; drawLog(); drawCard(); };
   const hint = h("p", { class: "hint" });
   send.onclick = guard(async () => {
     const prompt = box.value.trim();
@@ -881,7 +881,7 @@ async function viewMaster(main) {
     data.messages.push({ r: "me", t: prompt, mode }); drawLog();
     const live = h("div", { class: "ai", style: "margin:8px 0" }, h("span", { class: "hint" }, "thinking…")); log.append(live);
     try {
-      const res = await fetch("/api/master/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt, mode }) });
+      const res = await fetch("/api" + base + "/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ prompt, mode }) });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.statusText);
       const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "", text = "";
       for (;;) {
@@ -898,8 +898,8 @@ async function viewMaster(main) {
     } finally { busy = false; send.disabled = false; await refresh().catch(() => {}); }
   });
   box.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send.click(); } });
-  main.append(h("div", { class: "pad" }, h("div", { class: "row" }, h("h1", { class: "grow" }, "Master chat"),
-    h("button", { onclick: guard(async () => { if (confirm("Clear this conversation and plan?")) { await api("/master", { method: "DELETE" }); data = await api("/master"); sel = null; drawAll(); } }) }, "new conversation")),
+  main.append(h("div", { class: "pad" }, h("div", { class: "row" }, h("h2", { class: "grow" }, "Master · " + proj.name),
+    h("button", { onclick: guard(async () => { if (confirm("Clear this conversation and plan?")) { await api(base, { method: "DELETE" }); data = await api(base); sel = null; drawAll(); } }) }, "new conversation")),
     tabs, hint, log, card, box, h("div", { class: "row", style: "justify-content:flex-end;margin-top:8px" }, send)));
   drawAll();
   if (data.running || data.plan?.state === "running") startPolling(refresh);

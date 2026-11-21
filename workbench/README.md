@@ -36,8 +36,8 @@ Four floating panels (collapse to icons below ~1100px):
 
 A linked project's `CONTRACT.md` is refreshed from `site/docs/custom-page-contract.md` every time the project opens, under a first-line comment saying so. Edits to it are overwritten; change the source or put notes in `CLAUDE.md`. A symlinked `CONTRACT.md` is replaced by a real file, never written through.
 
-## Master chat
-`Master chat` in the left rail plans and runs work across all projects. It sees a short digest of every project (name, stack, branch, parts, agents, first lines of CLAUDE.md), sent only when it changes; it never reads whole projects. Three modes: **Plan** (Opus, proposes a task list, nothing runs), **Build** (change the plan by typing, then **approve & run**), **Ask** (read-only questions, Sonnet). Approved tasks run one after another, each in a new chat of its own project (Sonnet, accept-edits mode, optional agent), so every change is visible in that project's chat; **stop** ends the running task. The master itself never edits files. Plan and chat state live in `~/ClaudeWorkbench/master.json`.
+## Master chat (per project)
+Each project has a **Master** tab. It plans work across that project's parts and hands each task to a chat of its own part; every part also keeps its own chat as before. The master sees a short digest of this project only (stack, branch, part folders, agents, first lines of CLAUDE.md), sent only when it changes. Three modes: **Plan** (Opus, proposes a task list, nothing runs), **Build** (change the plan by typing, then **approve & run**), **Ask** (read-only questions, Sonnet). Approved tasks run one after another, each in a new chat of the task's part (Sonnet, accept-edits mode, optional agent), so every change is visible there; **stop** ends the running task. The master itself never edits files. State lives in `~/ClaudeWorkbench/master/<project>.json`.
 
 ## Models
 

@@ -6,8 +6,8 @@ import path from "node:path";
 import { parseTasks, buildDigest, digestHash, preface, createMasterStore } from "../master.mjs";
 
 test("parseTasks reads the last tasks block and cleans fields", () => {
-  const t = 'x\n```tasks\n[{"project":"A","task":"old"}]\n```\nmore\n```tasks\n[{"project":"A","app":"apps/web","agent":"x","task":" do it "},{"project":3,"task":"bad"},{"project":"B","task":"  "}]\n```';
-  assert.deepEqual(parseTasks(t), [{ project: "A", app: "apps/web", agent: "x", task: "do it" }]);
+  const t = 'x\n```tasks\n[{"task":"old"}]\n```\nmore\n```tasks\n[{"app":"apps/web","agent":"x","task":" do it "},{"app":3,"task":"root task"},{"task":"  "},{"app":"a"}]\n```';
+  assert.deepEqual(parseTasks(t), [{ app: "apps/web", agent: "x", task: "do it" }, { app: "", agent: "", task: "root task" }]);
 });
 test("parseTasks: none, bad JSON, not an array", () => {
   assert.equal(parseTasks("no block"), null);
@@ -15,17 +15,17 @@ test("parseTasks: none, bad JSON, not an array", () => {
   assert.equal(parseTasks('```tasks\n{"a":1}\n```'), null);
 });
 test("parseTasks caps count and task length", () => {
-  const many = Array.from({ length: 30 }, (_, i) => ({ project: "A", task: "t" + i }));
+  const many = Array.from({ length: 30 }, (_, i) => ({ task: "t" + i }));
   assert.equal(parseTasks("```tasks\n" + JSON.stringify(many) + "\n```").length, 12);
-  assert.equal(parseTasks("```tasks\n" + JSON.stringify([{ project: "A", task: "x".repeat(9000) }]) + "\n```")[0].task.length, 4000);
+  assert.equal(parseTasks("```tasks\n" + JSON.stringify([{ task: "x".repeat(9000) }]) + "\n```")[0].task.length, 4000);
 });
-test("digest is short, stable and capped", () => {
-  const p = [{ name: "A", stack: "Expo", branch: "main", parts: [{ type: "listing", title: "Choon", linked: true }], agents: ["rev"], notes: "n".repeat(900) }];
-  const d = buildDigest(p);
-  assert.match(d, /A \[Expo, main\] parts: listing:Choon\(linked\) \| agents: rev/);
-  assert.ok(d.length < 500);
-  assert.equal(digestHash(d), digestHash(buildDigest(p)));
-  assert.ok(buildDigest(Array.from({ length: 200 }, (_, i) => ({ ...p[0], name: "P" + i }))).length <= 6000);
+test("digest covers one project, is short, stable and capped", () => {
+  const p = { stack: "Expo", branch: "main", parts: [{ folder: "creatorsphere/choon", name: "Choon", kind: "Product Listing", linked: true }, { folder: "", name: "A", kind: "Expo" }], agents: ["rev"], notes: "n".repeat(900) };
+  const d = buildDigest("A", p);
+  assert.match(d, /^A \[Expo, main\]\nparts \(folder=name\): creatorsphere\/choon=Choon \[Product Listing\] \(linked\); \(root\)=A \[Expo\]\nagents: rev/);
+  assert.ok(d.length < 900);
+  assert.equal(digestHash(d), digestHash(buildDigest("A", p)));
+  assert.ok(buildDigest("A", { ...p, notes: "", parts: Array.from({ length: 500 }, (_, i) => ({ folder: "f" + i, name: "n", kind: "k" })) }).length <= 6000);
 });
 test("preface sends the digest only when asked and ask mode cannot plan", () => {
   assert.match(preface("plan", "DIG", true), /DIG/);
