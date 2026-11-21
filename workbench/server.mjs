@@ -16,6 +16,7 @@ import * as cs from "./creatorsphere.mjs";
 import * as db from "./db.mjs";
 import { JOB_CLASSES, MODEL_TABLE, validModel, modelFor, resolveModel, spawnClaude } from "./models.mjs";
 import * as dg from "./diagrams.mjs";
+import { createItemStore } from "./items.mjs";
 import * as droid from "./android.mjs";
 import { backend as secretBackend } from "./secrets.mjs";
 
@@ -24,6 +25,7 @@ const HOST = "127.0.0.1"; // never expose this beyond your own machine
 const HOME = path.join(os.homedir(), "ClaudeWorkbench");
 const ROOT = process.env.WORKBENCH_PROJECTS || path.join(HOME, "projects");
 const CONFIG = path.join(HOME, "config.json");
+const itemStore = createItemStore(path.join(HOME, "items.json"));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const CLAUDE_BIN = process.env.CLAUDE_BIN || "claude";
 const WIN = process.platform === "win32";
@@ -322,6 +324,8 @@ async function openProject({ path: p, name }) {
 }
 
 async function removeProject(name) {
+  if (!((await loadConfig()).projects || []).some((x) => x.name === name)) throw httpError(400, "Only opened folders can be removed from the list. Projects inside the projects folder are deleted by hand.");
+  await removeAllItems(name); // parts and their CreatorSphere rows first; a failure keeps the project
   const gone = await updateConfig((cfg) => { const b = (cfg.projects || []).length; cfg.projects = (cfg.projects || []).filter((x) => x.name !== name); return b === cfg.projects.length; });
   if (gone) throw httpError(400, "Only opened folders can be removed from the list. Projects inside the projects folder are deleted by hand.");
 }
@@ -416,7 +420,7 @@ const isAppDir = (d) => APP_MARKERS.some((f) => exists(path.join(d, f)));
 async function subDirs(dir) {
   try { return (await fs.readdir(dir, { withFileTypes: true })).filter((e) => e.isDirectory() && !e.name.startsWith(".") && !SKIP.has(e.name)).map((e) => e.name); } catch { return []; }
 }
-async function detectApps(project) {
+async function detectBaseApps(project) {
   const dir = await projectDir(project);
   const rootApp = { id: "", name: project, kind: (await detectStack(dir)).primary, root: true };
   if (["settings.gradle", "settings.gradle.kts"].some((f) => exists(path.join(dir, f)))) return [rootApp];
@@ -430,6 +434,69 @@ async function detectApps(project) {
   const apps = await Promise.all(ids.slice(0, 16).map(async (id) => ({ id, name: id.split("/").pop(), kind: (await detectStack(path.join(dir, id))).primary })));
   const rootHasMarker = APP_MARKERS.filter((f) => f !== "index.html").some((f) => exists(path.join(dir, f)));
   return rootHasMarker ? [rootApp, ...apps] : apps;
+}
+// ---------- parts: typed items of a project, some linked to a CreatorSphere row ----------
+const ITEM_LABEL = { listing: "Product Listing", portfolio: "Portfolio Entry", demo: "Demo", design: "Design/Theming", app: "App", website: "Website" };
+const itemKind = (it) => (it.type === "custom" ? it.label : ITEM_LABEL[it.type]);
+// Apps plus one entry per part folder; a part folder already found as an app gains its `item`.
+async function detectApps(project) {
+  const apps = await detectBaseApps(project);
+  let items = [];
+  try { items = await itemStore.list(project); } catch {}
+  for (const it of items) {
+    const hit = apps.find((a) => a.id === it.folder);
+    if (hit) { hit.item = it; hit.kind = itemKind(it); } else apps.push({ id: it.folder, name: it.title, kind: itemKind(it), item: it });
+  }
+  return apps;
+}
+const STUB = (title) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title.replace(/[<>&"]/g, "")}</title></head>\n<body>\n<h1>${title.replace(/[<>&"]/g, "")}</h1>\n</body></html>\n`;
+async function createItem(project, body) {
+  const dir = await projectDir(project);
+  const it = await itemStore.add(project, { type: body.type, title: body.title, label: body.label, cs: body.cs });
+  try {
+    const target = path.resolve(dir, it.folder);
+    if (!target.startsWith(dir + path.sep)) throw httpError(400, "Bad folder");
+    await fs.mkdir(target, { recursive: true });
+    const file = ["design", "app", "custom"].includes(it.type) ? "README.md" : "index.html";
+    const content = file === "README.md" ? `# ${it.title}\n` : STUB(it.title);
+    await fs.writeFile(path.join(target, file), content, { flag: "wx" }).catch((e) => { if (e.code !== "EEXIST") throw e; });
+  } catch (e) { await itemStore.remove(project, it.id).catch(() => {}); throw e; }
+  return it;
+}
+// Delete what a part owns on CreatorSphere. A row that is already gone counts as deleted.
+async function removeRemote(it) {
+  if (!it.cs) return;
+  if (it.cs.kind === "demo") {
+    if (((await cs.items()).demos || []).some((d) => d.id === it.cs.id)) await cs.demoAction("revoke", it.cs.id); // demos have no delete; revoking ends them
+    return;
+  }
+  try { await cs.deleteItem(it.cs.kind, it.cs.id); } catch (e) { if (e.status !== 404) throw e; }
+}
+async function removeItem(project, id) {
+  const it = (await itemStore.list(project)).find((x) => x.id === id);
+  if (!it) throw httpError(404, "Part not found.");
+  await removeRemote(it);
+  await itemStore.remove(project, id);
+}
+// Every part of the project goes first; one failure stops the removal and names the parts.
+async function removeAllItems(project) {
+  const failed = [];
+  for (const it of await itemStore.list(project)) {
+    try { await removeRemote(it); await itemStore.remove(project, it.id); } catch (e) { failed.push(`${it.title} (${e.message})`); }
+  }
+  if (failed.length) throw httpError(502, "Couldn't remove: " + failed.join("; ") + ". The project stays listed.");
+}
+async function itemRoutes(req, res, m, project, id, url) {
+  await projectDir(project);
+  if (!id && m === "GET") return json(res, 200, await itemStore.list(project));
+  if (!id && m === "POST") return json(res, 201, await createItem(project, await readBody(req)));
+  if (id && m === "PATCH") { const b = await readBody(req); return json(res, 200, await itemStore.update(project, id, { ...("title" in b ? { title: b.title } : {}), ...("cs" in b ? { cs: b.cs } : {}) })); }
+  if (id && m === "DELETE") {
+    if (url.searchParams.get("confirm") !== "1") throw httpError(400, "Confirm the removal first.");
+    await removeItem(project, id);
+    return json(res, 200, { ok: true });
+  }
+  throw httpError(404, "Unknown part action");
 }
 // Resolve an app (relative folder) inside the project; never leaves the project folder.
 async function scopedDir(project, app) {
@@ -1087,7 +1154,7 @@ const server = http.createServer(async (req, res) => {
       if (a === "projects" && p === "pick-folder" && m === "POST") return json(res, 200, { path: await pickFolder() });
       if (a === "projects" && p === "open" && m === "POST") return json(res, 201, await openProject(await readBody(req)));
       if (a === "projects" && p && !b) {
-        if (m === "DELETE") { await removeProject(p); return json(res, 200, { ok: true }); }
+        if (m === "DELETE") { await removeProject(p); await itemStore.removeProject(p); return json(res, 200, { ok: true }); }
       }
       if (a === "projects" && p && b === "overview" && m === "GET") return json(res, 200, await overview(p));
       if (a === "projects" && p && b === "links") {
@@ -1124,6 +1191,7 @@ const server = http.createServer(async (req, res) => {
         if (m === "POST" && c === "check") { await scopedDir(p, app); return json(res, 200, await previewCheck(p, app)); }
         if (m === "POST" && c === "stop") { await scopedDir(p, app); return json(res, 200, previewStop(p, app)); }
       }
+      if (a === "projects" && p && b === "items") return await itemRoutes(req, res, m, p, c, url);
       if (a === "projects" && p && b === "apps" && m === "GET") return json(res, 200, await detectApps(p));
       if (a === "projects" && p && b === "chats") return await chatsRoutes(req, res, m, p, c, url);
       if (a === "projects" && p && b === "files" && m === "GET") return json(res, 200, c === "read" ? await readFileApi(p, url.searchParams.get("app") || "", url.searchParams.get("path")) : await listFiles(p, url.searchParams.get("app") || "", url.searchParams.get("path")));
