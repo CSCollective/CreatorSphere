@@ -1,4 +1,4 @@
-// Screenshot every workbench panel: node tests/screens/shoot.mjs <label> [--only a,b] [--theme name] [--assert]
+// Screenshot every workbench panel: node tests/screens/shoot.mjs <label> [--only a,b] [--assert]
 // Writes tests/screens/out/<label>/<panel>.png at 1280x800. Runs its own server on a scratch HOME and the fake Supabase.
 import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
@@ -13,9 +13,8 @@ const WB = fileURLToPath(new URL("../../", import.meta.url));
 const args = process.argv.slice(2);
 const flag = (n) => { const i = args.indexOf(n); return i < 0 ? null : args[i + 1]; };
 const label = args[0];
-if (!label || label.startsWith("--")) { console.error("usage: shoot.mjs <label> [--only a,b] [--theme name] [--assert]"); process.exit(2); }
+if (!label || label.startsWith("--")) { console.error("usage: shoot.mjs <label> [--only a,b] [--assert]"); process.exit(2); }
 const only = flag("--only")?.split(",");
-const theme = flag("--theme");
 const PORT = Number(process.env.SHOOT_PORT || 4795);
 const BASE = `http://localhost:${PORT}`;
 const OUT = path.join(WB, "tests/screens/out", label);
@@ -49,7 +48,6 @@ try {
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
-  if (theme) await ctx.addInitScript((t) => { localStorage.setItem("theme", t); localStorage.setItem("lookV", "cs1"); }, theme);
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message + " @" + (e.stack || "").split("\n")[1]));
@@ -92,7 +90,6 @@ try {
       if (args.includes("--assert") && bad !== "Contract: missing price") throw new Error("cs-frame status after strip: " + bad);
       await page.screenshot({ path: path.join(OUT, "cs-frame-missing.png") });
     },
-    "look-menu": async () => { await open("#/"); await page.locator("#sidebar select").focus(); await settle(); },
   };
 
   await fs.mkdir(OUT, { recursive: true });
