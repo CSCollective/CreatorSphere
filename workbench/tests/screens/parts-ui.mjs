@@ -1,0 +1,57 @@
+// Drives the Parts column in a real browser on a scratch HOME: node tests/screens/parts-ui.mjs [outDir]
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
+import { startFake, CREW_ID } from "../fake-supabase.mjs";
+const { chromium } = createRequire(new URL("../../../site/tests/package.json", import.meta.url))("playwright");
+const WB = fileURLToPath(new URL("../../", import.meta.url));
+const out = process.argv[2] || os.tmpdir();
+const PORT = 4822, BASE = `http://localhost:${PORT}`;
+const fake = await startFake();
+const home = await fs.mkdtemp(path.join(os.tmpdir(), "wb-ui-"));
+const proj = await fs.mkdtemp(path.join(os.tmpdir(), "wb-uiproj-"));
+const site = await fs.mkdtemp(path.join(os.tmpdir(), "wb-uisite-"));
+await fs.mkdir(path.join(site, "docs")); await fs.writeFile(path.join(site, "support.js"), ""); await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "c\n");
+await fs.writeFile(path.join(proj, "package.json"), "{}");
+fake.state.products = [{ id: "p1", name: "Choon Deck", cat: "print", price_amount: 5, published: true, makers: [], custom_html: null }];
+const srv = spawn(process.execPath, ["server.mjs"], { cwd: WB, env: { ...process.env, PORT: String(PORT), HOME: home, CREATORSPHERE_URL: fake.url, WORKBENCH_SECRETS: "file" }, stdio: "ignore" });
+const api = (p, method = "GET", body) => fetch(BASE + "/api" + p, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) }).then((r) => r.json());
+for (let i = 0; i < 100; i++) { try { if ((await fetch(BASE + "/api/projects")).ok) break; } catch {} await new Promise((r) => setTimeout(r, 100)); }
+await api("/creatorsphere", "PUT", { crewId: CREW_ID, pin: "123456", repo: site });
+await api("/projects/open", "POST", { path: proj, name: "Music" });
+const browser = await chromium.launch();
+try {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  await page.goto(BASE + "/#/p/Music");
+  await page.waitForSelector("#apprail .appchip");
+  assert.equal((await page.locator("#sidebar").innerText()).includes("Products"), false, "Products nav is gone");
+  assert.equal((await page.locator("#sidebar").innerText()).includes("Demos"), false, "Demos nav is gone");
+  assert.match(await page.locator("#apprail").innerText(), /Parts/i);
+  await page.locator('#apprail button[title^="Add a part"]').click();
+  const dlg = page.locator("dialog[open]");
+  await dlg.locator("select").first().selectOption("listing");
+  await page.waitForFunction(() => document.querySelector("dialog[open] select:nth-of-type(1)") && [...document.querySelectorAll("dialog[open] option")].some((o) => o.textContent === "Choon Deck"));
+  await dlg.locator("label:has-text('CreatorSphere') select").selectOption({ label: "Choon Deck" });
+  await dlg.locator("button.go").click();
+  await page.waitForSelector(".itembar");
+  assert.match(await page.locator(".itembar").innerText(), /Product Listing.*Choon Deck.*linked/s);
+  await page.screenshot({ path: path.join(out, "parts-item.png") });
+  await page.locator(".itembar button.danger").click();
+  const rm = page.locator("dialog[open]");
+  assert.match(await rm.innerText(), /Deletes the CreatorSphere listing "Choon Deck"/);
+  const del = rm.locator("button.danger");
+  assert.equal(await del.isDisabled(), true);
+  await rm.locator("input").fill("wrong");
+  assert.equal(await del.isDisabled(), true);
+  await page.screenshot({ path: path.join(out, "parts-remove.png") });
+  await rm.locator("input").fill("Choon Deck");
+  assert.equal(await del.isDisabled(), false);
+  await del.click();
+  await page.waitForFunction(() => !document.querySelector(".itembar"));
+  assert.equal(fake.state.products.length, 0, "product deleted on CreatorSphere");
+  console.log("parts UI ok");
+} finally { await browser.close(); srv.kill(); await fake.close?.(); await fs.rm(home, { recursive: true, force: true }); }

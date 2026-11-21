@@ -99,8 +99,6 @@ function renderProjectRail(r, proj) {
     h("div", { class: "rhead" }, h("div", { class: "brand lab" }, "> workbench_"),
       h("button", { class: "iconbtn", title: "Collapse or expand this list", onclick: () => { const m = !s.classList.contains("mini"); s.classList.toggle("mini", m); store.set("railMini", m ? "1" : ""); } }, "☰")),
     h("a", { class: "nav" + (!proj && r.view === "home" ? " on" : ""), href: "#/", title: "All projects" }, h("span", { class: "dot all" }, "◎"), h("span", { class: "lab" }, "All projects")),
-    h("a", { class: "nav" + (r.view === "products" ? " on" : ""), href: "#/products", title: "Your CreatorSphere listings and portfolio" }, h("span", { class: "dot all" }, "▤"), h("span", { class: "lab" }, "Products")),
-    h("a", { class: "nav" + (r.view === "demos" ? " on" : ""), href: "#/demos", title: "Your CreatorSphere client demos" }, h("span", { class: "dot all" }, "▶"), h("span", { class: "lab" }, "Demos")),
     h("button", { class: "nav", title: "New project or open a folder", onclick: guard(openNewOrOpen) }, h("span", { class: "dot plus" }, "+"), h("span", { class: "lab" }, "New / open folder")),
     h("div", { class: "lbl lab" }, "Projects"),
     ...state.projects.map((p) => h("a", { class: "nav proj" + (proj && p.name === proj.name ? " on" : ""), href: `#/p/${enc(p.name)}`, title: p.name + (p.branch ? " · " + p.branch : "") },
@@ -121,9 +119,92 @@ function renderAppRail(proj) {
   const s = $("#apprail");
   s.style.display = proj ? "" : "none";
   if (!proj) return s.replaceChildren();
-  s.replaceChildren(h("div", { class: "lbl", style: "margin:2px 0 6px;text-align:center" }, "Apps"),
+  s.replaceChildren(h("div", { class: "lbl", style: "margin:2px 0 6px;text-align:center" }, "Parts"),
     ...ui.apps.map((a) => h("button", { class: "appchip" + (a.id === ui.app ? " on" : ""), title: `${a.name} · ${a.kind}${a.id ? " · " + a.id : ""}`, onclick: () => selectApp(a.id) },
-      h("span", { class: "dot", style: `background:hsl(${hueOf(a.name)} 55% 38%)` }, (a.name || "?")[0].toUpperCase()), h("small", {}, a.root ? "root" : a.name))));
+      h("span", { class: "dot", style: `background:hsl(${hueOf(a.name)} 55% 38%)` }, (a.name || "?")[0].toUpperCase()), h("small", {}, a.root ? "root" : a.name))),
+    h("button", { class: "appchip", title: "Add a part: listing, portfolio entry, demo, design, app, website or your own", onclick: guard(() => openAddPart(proj)) }, h("span", { class: "dot plus" }, "+"), h("small", {}, "add")),
+    h("div", { style: "flex:1" }),
+    h("button", { class: "appchip", title: "Remove this project and everything linked to it", onclick: guard(() => removeProjectFlow(proj)) }, h("span", { class: "dot", style: "color:var(--red,#e5484d)" }, "🗑"), h("small", {}, "remove")));
+}
+
+// ----- parts: add, remove -----
+const PART_TYPES = [["listing", "Product Listing"], ["portfolio", "Portfolio Entry"], ["demo", "Demo"], ["design", "Design/Theming"], ["app", "App"], ["website", "Website"], ["custom", "Custom..."]];
+const CS_OF = { listing: "product", portfolio: "project", demo: "demo" };
+const CS_WORD = { product: "listing", project: "portfolio entry", demo: "demo" };
+async function openAddPart(proj) {
+  let type = "listing", row = "", cat = null, catErr = "";
+  const err = h("p", { class: "err" });
+  const title = h("input", { placeholder: "Title" });
+  const label = h("input", { placeholder: "What kind of part? (for example Poster)" });
+  const link = h("div");
+  const draw = () => {
+    label.style.display = type === "custom" ? "" : "none";
+    const kind = CS_OF[type];
+    if (!kind) return link.replaceChildren();
+    if (catErr) return link.replaceChildren(h("p", { class: "hint" }, catErr));
+    if (!cat) return link.replaceChildren(h("p", { class: "hint" }, "Loading CreatorSphere…"));
+    const rows = (kind === "product" ? cat.products : kind === "project" ? cat.projects : cat.demos) || [];
+    const taken = new Set(ui.apps.filter((a) => a.item?.cs).map((a) => a.item.cs.id));
+    link.replaceChildren(h("label", {}, "CreatorSphere " + CS_WORD[kind],
+      h("select", { onchange: (e) => { row = e.target.value; } }, h("option", { value: "" }, "none yet"),
+        rows.filter((r) => !taken.has(r.id)).map((r) => h("option", { value: r.id }, r.name || r.title)))));
+  };
+  const dlg = h("dialog", {}, h("h2", {}, "Add a part"),
+    h("label", {}, "Type", h("select", { onchange: (e) => { type = e.target.value; row = ""; draw(); } }, PART_TYPES.map(([k, t]) => h("option", { value: k }, t)))),
+    title, label, link, err,
+    h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" }, h("button", { onclick: () => dlg.close() }, "Cancel"),
+      h("button", { class: "go", onclick: async () => {
+        try {
+          const kind = CS_OF[type];
+          const body = { type, title: title.value, label: label.value, cs: kind && row ? { kind, id: row } : null };
+          if (!body.title.trim() && body.cs) body.title = ((kind === "product" ? cat.products : kind === "project" ? cat.projects : cat.demos).find((r) => r.id === row) || {}).name || "";
+          const it = await api(`/projects/${enc(proj.name)}/items`, { method: "POST", body });
+          dlg.close(); store.set("app:" + proj.name, it.folder); await render();
+        } catch (e) { err.textContent = e.message; }
+      } }, "Add")));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); draw(); dlg.showModal();
+  api("/creatorsphere").then((s) => (s.connected ? api("/creatorsphere/catalog") : Promise.reject(new Error("Connect CreatorSphere in Settings to link an existing row.")))).then((c) => { cat = c; draw(); }).catch((e) => { catErr = e.message; draw(); });
+}
+// A big warning, and the exact name has to be typed before the delete button works.
+function confirmRemove({ heading, lines, name, button, run }) {
+  const err = h("p", { class: "err" });
+  const input = h("input", { placeholder: name, autocomplete: "off" });
+  const go = h("button", { class: "danger", disabled: true, onclick: async () => {
+    go.disabled = true;
+    try { await run(); dlg.close(); } catch (e) { err.textContent = e.message; go.disabled = input.value !== name; }
+  } }, button);
+  input.addEventListener("input", () => { go.disabled = input.value !== name; });
+  const dlg = h("dialog", { style: "border:2px solid var(--red,#e5484d);width:min(540px,94vw)" },
+    h("h2", { style: "color:var(--red,#e5484d)" }, "⚠ " + heading),
+    h("ul", {}, lines.map((l) => h("li", {}, l))),
+    h("p", {}, h("b", {}, "This can't be undone."), " Type ", h("b", {}, name), " to confirm."),
+    input, err, h("div", { class: "row", style: "justify-content:flex-end;margin-top:14px" }, h("button", { onclick: () => dlg.close() }, "Cancel"), go));
+  dlg.addEventListener("close", () => dlg.remove());
+  document.body.append(dlg); dlg.showModal(); input.focus();
+}
+const csLine = (it) => !it.cs ? null : it.cs.kind === "demo"
+  ? `Ends the CreatorSphere demo "${it.title}": clients lose access.`
+  : `Deletes the CreatorSphere ${CS_WORD[it.cs.kind]} "${it.title}" from your shop.`;
+function removePart(proj, it) {
+  confirmRemove({ heading: `Delete "${it.title}"?`, name: it.title, button: "Delete permanently",
+    lines: [csLine(it), `Removes this part from ${proj.name}. The files in ${it.folder} stay on your computer.`].filter(Boolean),
+    run: async () => { await api(`/projects/${enc(proj.name)}/items/${it.id}?confirm=1`, { method: "DELETE" }); store.set("app:" + proj.name, ""); await render(); } });
+}
+async function removeProjectFlow(proj) {
+  const items = await api(`/projects/${enc(proj.name)}/items`);
+  confirmRemove({ heading: `Delete project "${proj.name}" and everything linked to it?`, name: proj.name, button: "Delete project and its parts",
+    lines: [...items.map(csLine).filter(Boolean), `Removes ${items.length} part${items.length === 1 ? "" : "s"} and the project from this list. The project folder stays on your computer.`],
+    run: async () => { await api(`/projects/${enc(proj.name)}`, { method: "DELETE" }); go(null, "home"); } });
+}
+function itemBar() {
+  const a = ui.apps.find((x) => x.id === ui.app), it = a?.item;
+  if (!it) return null;
+  return h("div", { class: "row itembar", style: "padding:8px 12px;border-bottom:1px solid var(--line);align-items:center" },
+    h("b", {}, a.kind), h("span", { class: "hint" }, it.title + (it.cs ? ` · linked to the CreatorSphere ${CS_WORD[it.cs.kind]}` : CS_OF[it.type] ? " · not linked yet" : "")),
+    h("span", { class: "grow" }),
+    it.cs && h("a", { class: "btn", href: it.cs.kind === "demo" ? "#/demos" : "#/products" }, "Manage on CreatorSphere"),
+    h("button", { class: "danger", onclick: () => removePart(ui.proj, it) }, "Remove…"));
 }
 function selectApp(id) {
   if (id === ui.app && $(".cols")) return;
@@ -162,7 +243,7 @@ const TAB_VIEWS = { preview: (b, p) => b.append(previewSwitch(p)), code: (b, p) 
 function buildWorkCol(col, proj) {
   ui.tabsEl = h("div", { class: "tabs wtabs" });
   ui.workBody = h("div", { class: "wbody" });
-  col.append(ui.tabsEl, ui.workBody);
+  col.append(...[itemBar(), ui.tabsEl, ui.workBody].filter(Boolean));
   drawTabs(); showTab();
 }
 const drawTabs = () => ui.tabsEl.replaceChildren(...visibleTabs().map(([k, t]) => h("button", { class: "tab" + (k === ui.tab ? " on" : ""), onclick: () => openTab(k) }, t)));
