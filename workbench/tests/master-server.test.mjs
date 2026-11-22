@@ -134,3 +134,21 @@ test("projects without attachments get no --add-dir", async () => {
   await sse("/chat", { project: "p3", prompt: "hi" });
   assert.ok(!(await log()).at(-1).argv.includes("--add-dir"));
 });
+
+test("every project lists a Master part first; its chat covers the whole project and knows all parts", async () => {
+  const apps = (await api("/projects/p1/apps")).body;
+  assert.deepEqual([apps[0].id, apps[0].master], ["@master", true]);
+  assert.ok(apps.slice(1).every((a) => !a.master));
+  const c = (await api("/projects/p1/chats", "POST", { app: "@master" })).body;
+  assert.equal(c.app, "@master");
+  await sse("/chat", { project: "p1", chatId: c.id, prompt: "what parts are here?" });
+  const a = (await log()).at(-1);
+  const sp = a.argv[a.argv.indexOf("--append-system-prompt") + 1];
+  assert.match(sp, /master chat of the project "p1"/);
+  assert.match(sp, /parts \(folder=name\)/);
+  assert.match(sp, /Artifact tool/);
+  // an ordinary part's chat is not given the project digest
+  const d = (await api("/projects/p1/chats", "POST", { app: "" })).body;
+  await sse("/chat", { project: "p1", chatId: d.id, prompt: "hi" });
+  assert.ok(!(await log()).at(-1).argv.includes("--append-system-prompt"));
+});

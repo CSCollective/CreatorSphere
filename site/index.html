@@ -531,6 +531,41 @@ input,textarea,select,button{font-family:inherit}
       <sc-if value="{{ pj.frameOn }}" hint-placeholder-val="{{ false }}">
         <iframe title="{{ pj.title }}" sandbox="allow-scripts" data-cs-page="project:{{ pj.id }}" srcDoc="{{ pj.customDoc }}" style="display:block;width:100%;height:600px;border:0;border-bottom:2px solid #f4f3ef;background:#fff"></iframe>
       </sc-if>
+      <sc-if value="{{ pj.custom }}" hint-placeholder-val="{{ false }}">
+        <sc-if value="{{ pj.hasCrew }}" hint-placeholder-val="{{ false }}">
+          <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:22px">
+            <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,48px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">Made by</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:16px">
+              <sc-for list="{{ pj.makerCards }}" as="mk" hint-placeholder-count="2">
+                <div onClick="{{ mk.go }}" style="cursor:pointer;display:grid;grid-template-columns:96px minmax(0,1fr);gap:16px;padding:14px;border:2px solid #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 {{ pj.tint }}">
+                  <div style="width:96px;height:120px;background-image:url({{ mk.photo }});background-size:cover;background-position:center;border:2px solid #f4f3ef"></div>
+                  <div style="display:flex;flex-direction:column;gap:8px;min-width:0">
+                    <span style="font-weight:900;font-stretch:112%;font-size:22px;line-height:1;text-transform:uppercase">{{ mk.name }}</span>
+                    <p style="margin:0;font:400 14px/1.45 'Archivo',sans-serif;color:#bdbbb4;text-wrap:pretty">{{ mk.bio }}</p>
+                    <span style="margin-top:auto;font:700 11px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.06em;color:{{ pj.tint }}">Meet the crew →</span>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+        <sc-if value="{{ pj.hasMore }}" hint-placeholder-val="{{ false }}">
+          <section style="padding:clamp(36px,5vw,64px) clamp(20px,4vw,48px);border-bottom:2px solid #f4f3ef;display:flex;flex-direction:column;gap:22px">
+            <h2 style="margin:0;font-weight:900;font-stretch:125%;font-size:clamp(28px,3.6vw,48px);line-height:.9;letter-spacing:-.02em;text-transform:uppercase">More from the makers</h2>
+            <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(min(220px,100%),1fr));gap:12px">
+              <sc-for list="{{ pj.more }}" as="mp" hint-placeholder-count="3">
+                <div onClick="{{ mp.view }}" style="cursor:pointer;display:flex;flex-direction:column;border:2px solid #f4f3ef;transition:transform .15s,box-shadow .15s" style-hover="transform:translate(-2px,-2px);box-shadow:6px 6px 0 {{ mp.tint }}">
+                  <div style="height:8px;background:{{ mp.tint }}"></div>
+                  <div style="padding:14px;display:flex;flex-direction:column;gap:8px">
+                    <span style="font:700 10.5px/1 'JetBrains Mono',monospace;text-transform:uppercase;letter-spacing:.05em;color:{{ mp.tint }}">{{ mp.year }} · {{ mp.client }}</span>
+                    <span style="font-weight:900;font-stretch:112%;font-size:18px;line-height:1.05;text-transform:uppercase">{{ mp.title }}</span>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </section>
+        </sc-if>
+      </sc-if>
     </main>
   </sc-if>
 
@@ -1694,12 +1729,18 @@ class Component extends DCLogic {
   viewProject(id){ this.loadPageHtml('projects', id); this.setState({ page:'project', projectId:id, projectFrom:this.state.page, hover:null, navOpen:false }); window.scrollTo(0,0); }
   projectVals(){
     const { projectId, projectFrom } = this.state;
-    const p = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()].find(x => x.id === projectId); if (!p) return {};
+    const all = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()], p = all.find(x => x.id === projectId); if (!p) return {};
     const tags = p.tags || [], crew = p.crew || [], html = this._pageHtml['projects:' + p.id] || '', left = !!this.state.gone['project:' + p.id];
+    const more = all.filter(x => x.id !== p.id && (x.crew || []).some(n => crew.includes(n))).slice(0, 4)
+        .map(x => ({ title:x.title, client:x.client, year:x.year, tint: ((SVC.find(s => s.id === (x.tags || [])[0]) || {}).tint) || 'oklch(0.8 0.17 95)', view: () => this.viewProject(x.id) }));
     return { id:p.id, title:p.title, client:p.client, year:p.year, blurb:p.blurb, noPhoto:!p.image, photoBg:bgOf(p.image),
       tagList: tags.map(t => SVC.find(s => s.id === t)).filter(Boolean).map(s => ({ label:s.short, tint:s.tint })),
       crewList: crew.map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo), go: () => this.go('crew') })), hasCrew: crew.length > 0,
       custom: !!html, native: !html, frameOn: !!html && !left, left: !!html && left,
+      // Under a custom page the shop keeps its own "Made by" and "More from the makers", like a listing page does.
+      tint: (tags.map(t => SVC.find(s => s.id === t)).filter(Boolean)[0] || {}).tint || 'oklch(0.8 0.17 95)',
+      makerCards: crew.map(n => { const m = CREW.find(x => x.name === n) || {}; return { name:n, photo:m.photo, bio:m.bio, go: () => this.go('crew') }; }),
+      more, hasMore: more.length > 0,
       customDoc: html ? window.CSDemo.page(html, { kind:'project', data:{ id:p.id, title:p.title, client:p.client, year:p.year, blurb:p.blurb, image:p.image || '', tags, crew }, tok:this.tokFor('project:' + p.id) }) : '',
       back: () => this.go(projectFrom || 'home'), backLabel: '← ' + ((SVC.find(s => s.id === projectFrom) || {}).short || 'Back') };
   }

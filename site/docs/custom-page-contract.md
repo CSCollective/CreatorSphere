@@ -51,7 +51,7 @@ On project pages `addToCart`, `openCart` and `onCartChange` exist but do nothing
 ## 5. Layout
 
 - The iframe's height follows your content, up to 6000 px. Don't size anything to `100vh` or `height: 100%` of the window, because the frame grows to fit it.
-- The site always shows its own price and buy bar under a listing page, so a broken page can still be bought from. The site header, breadcrumb, "Made by" makers and related items also stay. Don't repeat them.
+- The site always shows its own price and buy bar under a listing page, so a broken page can still be bought from. The site header, breadcrumb, "Made by" makers and "More from the makers" also stay, on listing and project pages alike, below your page. Don't repeat them.
 - Design for widths from 320 px up.
 
 ## 6. Minimal example

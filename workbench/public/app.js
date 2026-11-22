@@ -83,10 +83,11 @@ async function render() {
   try { ui.apps = await api(`/projects/${enc(proj.name)}/apps`); } catch { ui.apps = []; }
   if (!ui.apps.length) ui.apps = [{ id: "", name: proj.name, kind: proj.stack, root: true }];
   const saved = store.get("app:" + proj.name, "");
-  ui.app = ui.apps.some((a) => a.id === saved) ? saved : ui.apps[0].id;
+  ui.app = ui.apps.some((a) => a.id === saved) ? saved : (ui.apps.find((a) => !a.master) || ui.apps[0]).id;
   const vt = visibleTabs().map(([k]) => k);
   const wanted = vt.includes(r.view) ? r.view : store.get("tab:" + proj.name, "preview");
   ui.tab = vt.includes(wanted) ? wanted : "preview";
+  if (ui.tab === "master" && !ui.apps.find((a) => a.id === ui.app)?.master && !vt.includes(r.view)) ui.tab = "preview"; // the master tab belongs to the Master part
   renderProjectRail(r, proj); renderAppRail(proj);
   buildShell(main, proj);
 }
@@ -121,7 +122,7 @@ function renderAppRail(proj) {
   if (!proj) return s.replaceChildren();
   s.replaceChildren(h("div", { class: "lbl", style: "margin:2px 0 6px;text-align:center" }, "Parts"),
     ...ui.apps.map((a) => h("button", { class: "appchip" + (a.id === ui.app ? " on" : ""), title: `${a.name} · ${a.kind}${a.id ? " · " + a.id : ""}`, onclick: () => selectApp(a.id) },
-      h("span", { class: "dot", style: `background:hsl(${hueOf(a.name)} 55% 38%)` }, (a.name || "?")[0].toUpperCase()), h("small", {}, a.root ? "root" : a.name))),
+      h("span", { class: "dot", style: `background:hsl(${hueOf(a.name)} 55% 38%)` }, a.master ? "✦" : (a.name || "?")[0].toUpperCase()), h("small", {}, a.master ? "master" : a.root ? "root" : a.name))),
     h("button", { class: "appchip", title: "Add a part: listing, portfolio entry, demo, design, app, website or your own", onclick: guard(() => openAddPart(proj)) }, h("span", { class: "dot plus" }, "+"), h("small", {}, "add")),
     h("div", { style: "flex:1" }),
     h("button", { class: "appchip", title: "Remove this project and everything linked to it", onclick: guard(() => removeProjectFlow(proj)) }, h("span", { class: "dot", style: "color:var(--red,#e5484d)" }, "🗑"), h("small", {}, "remove")));
@@ -270,6 +271,8 @@ function selectApp(id) {
   if (id === ui.app && $(".cols")) return;
   stopPolling(); clearInterval(ui.gitTimer);
   ui.app = id; ui.drawer = null; store.set("app:" + ui.project, id);
+  if (ui.apps.find((a) => a.id === id)?.master) { ui.tab = "master"; store.set("tab:" + ui.project, "master"); } // the master chat comes with the plan and run view
+  else if (ui.tab === "master") { ui.tab = "preview"; store.set("tab:" + ui.project, "preview"); }
   renderAppRail(ui.proj); buildShell($("#main"), ui.proj);
 }
 
@@ -379,7 +382,7 @@ function buildChatCol(col, proj) {
   const prompt = h("textarea", { rows: 2, placeholder: "Ask Claude to build, fix or explain…" });
   const pick = (key, def, title, opts) => { const el = h("select", { class: "opt", title }, opts.map(([v, t]) => h("option", { value: v }, t))); el.value = store.get(key, def); if (el.value !== store.get(key, def)) el.value = def; el.onchange = () => store.set(key, el.value); return el; };
   const mode = pick("mode", "acceptEdits", "Plan: changes nothing. Ask: edits are blocked. Build: auto-approves edits. Auto: Claude approves safe actions", [["plan", "Plan"], ["manual", "Ask (edits blocked)"], ["acceptEdits", "Build"], ["auto", "Auto"]]);
-  const model = pick("model", "", "Which Claude model answers", [["", "Settings default"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
+  const model = pick("model", "", "Which Claude model answers", [["", "Default"], ["claude-fable-5-1", "Fable 5.1"], ["claude-opus-5-5", "Opus 5.5"], ["claude-sonnet-5-5", "Sonnet 5.5"], ["claude-haiku-5-5", "Haiku 5.5 (fastest)"]]);
   const effort = pick("effort", "", "How hard Claude thinks. Higher is slower and uses more of your plan", [["", "Default effort"], ["low", "Low effort"], ["medium", "Medium effort"], ["high", "High effort"], ["xhigh", "Extra high effort"], ["max", "Max effort"]]);
   const turns = pick("maxTurns", "", "Stop after this many steps", [["", "No step limit"], ["10", "10 steps"], ["25", "25 steps"], ["50", "50 steps"]]);
   const agent = h("select", { style: "width:auto", title: "Subagent to use" }, h("option", { value: "" }, "Claude (default)"));

@@ -452,7 +452,7 @@ async function detectApps(project) {
     const hit = apps.find((a) => a.id === it.folder);
     if (hit) { hit.item = it; hit.kind = itemKind(it); } else apps.push({ id: it.folder, name: it.title, kind: itemKind(it), item: it });
   }
-  return apps;
+  return [{ id: MASTER_APP, name: "Master", kind: "all parts", master: true }, ...apps];
 }
 const esc = (t) => String(t).replace(/[<>&"]/g, "");
 const STUB = (title) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>\n<body>\n<h1>${esc(title)}</h1>\n</body></html>\n`;
@@ -552,10 +552,12 @@ async function itemRoutes(req, res, m, project, id, action, url) {
   }
   throw httpError(404, "Unknown part action");
 }
+// The master chat of a project is a chat scoped to the whole project folder, under this pseudo part id.
+const MASTER_APP = "@master";
 // Resolve an app (relative folder) inside the project; never leaves the project folder.
 async function scopedDir(project, app) {
   const root = await projectDir(project);
-  if (!app) return root;
+  if (!app || app === MASTER_APP) return root;
   if (typeof app !== "string" || app.includes("\0") || path.isAbsolute(app) || app.split(/[\\/]/).some((s) => !s || s === "." || s === ".." || s.startsWith("."))) throw httpError(400, "Bad app");
   const dir = path.resolve(root, app);
   if (!dir.startsWith(root + path.sep) || !exists(dir) || !statSync(dir).isDirectory()) throw httpError(404, "No such app");
@@ -770,6 +772,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   args.push("--model", resolveModel({ explicit: model, job: jobClass, cfg: await loadConfig() }));
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
   args.push("--allowedTools", "WebSearch,WebFetch,Artifact"); // web search, fetch and reading claude.ai artifacts are always allowed (a delete still asks, so it is refused here)
+  if ((app || "") === MASTER_APP) args.push("--append-system-prompt", `You are the master chat of the project "${project}". You can see every part of it from this folder and can change any of them. Project digest (part folder=name):\n${await masterDigest(project)}\nAnswer across parts, compare them, and keep replies short. You can read claude.ai artifacts the user made with your Artifact tool when they give you a link.`);
   const upDir = path.join(UPLOADS, project);
   if (exists(upDir)) args.push("--add-dir", upDir); // lets Claude read what was attached to this project's chats
   if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
@@ -849,7 +852,7 @@ async function masterDigest(project) {
   const notes = await fs.readFile(path.join(dir, "CLAUDE.md"), "utf8").catch(() => "");
   const apps = await detectApps(project);
   return buildDigest(project, { stack: (await detectStack(dir)).primary, branch, notes, agents: await agentNames(dir),
-    parts: apps.map((a) => ({ folder: a.id, name: a.name, kind: a.kind, linked: !!a.item?.cs })) });
+    parts: apps.filter((a) => !a.master).map((a) => ({ folder: a.id, name: a.name, kind: a.kind, linked: !!a.item?.cs })) });
 }
 // Keep only tasks whose part folder and agent exist; every task belongs to this project.
 async function checkTasks(project, tasks) {

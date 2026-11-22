@@ -31,6 +31,14 @@ try {
   assert.equal(await page.locator('#sidebar a[href="#/products"]').count(), 0, "Products nav is gone");
   assert.equal(await page.locator('#sidebar a[href="#/demos"]').count(), 0, "Demos nav is gone");
   assert.match(await page.locator("#apprail").innerText(), /Parts/i);
+  // the chat bar controls fit on one line at the default width
+  const bar = await page.locator(".composer .opts").last().evaluate((e) => ({ h: e.getBoundingClientRect().height, sw: e.scrollWidth, cw: e.clientWidth }));
+  assert.ok(bar.h < 40 && bar.sw <= bar.cw + 1, "chat bar fits on one line: " + JSON.stringify(bar));
+  assert.match(await page.locator("#apprail .appchip").first().getAttribute("title"), /^Master/, "Master is first in Parts");
+  await page.locator("#apprail .appchip").first().click();
+  await page.waitForSelector(".wtabs button.tab.on");
+  assert.match(await page.locator(".wtabs button.tab.on").innerText(), /master/i, "Master opens its plan and run tab");
+  assert.match(await page.locator(".chatcol .ctitle").innerText(), /Master/, "its chat is the master chat");
   await page.locator('#apprail button[title^="Add a part"]').click();
   const dlg = page.locator("dialog[open]");
   await dlg.locator("select").first().selectOption("listing");

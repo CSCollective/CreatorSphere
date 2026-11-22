@@ -71,3 +71,31 @@ test('project page CSP blocks network', async () => {
   assert.ok((await page.getAttribute('iframe[data-cs-page="project:j2"]', 'srcdoc')).includes("connect-src 'none'"));
   await page.close();
 });
+
+test('a custom project page keeps the shop\'s Made by and More from the makers below it', async () => {
+  await openWeb();
+  await page.click('article >> text=Custom One');
+  await page.waitForSelector('iframe[data-cs-page="project:j2"]');
+  await page.waitForSelector('h2 >> text=Made by');
+  assert.ok(await page.isVisible('h2 >> text=More from the makers'));
+  const mk = await page.locator('h2:text-is("Made by") ~ div').first().innerText();
+  assert.match(mk, /ana/i);
+  // the other project by the same crew is offered, and the one being viewed is not
+  const more = await page.locator('h2:text-is("More from the makers") ~ div').first().innerText();
+  assert.match(more, /loop rollout/i);
+  assert.doesNotMatch(more, /custom one/i);
+  // it sits below the custom page
+  const order = await page.evaluate(() => { const f = document.querySelector('iframe[data-cs-page]').getBoundingClientRect().bottom; const h = [...document.querySelectorAll('h2')].find((e) => e.textContent.trim() === 'Made by').getBoundingClientRect().top; return h >= f; });
+  assert.ok(order);
+  await page.click('h2:text-is("More from the makers") ~ div >> text=Loop Rollout');
+  await page.waitForSelector('h1 >> text=Loop Rollout');
+  await page.close();
+});
+
+test('a native project page is unchanged: no extra Made by block', async () => {
+  await openWeb();
+  await page.click('article >> text=Loop Rollout');
+  await page.waitForSelector('h1 >> text=Loop Rollout');
+  assert.equal(await page.locator('h2:text-is("Made by")').count(), 0);
+  await page.close();
+});
