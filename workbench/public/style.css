@@ -88,6 +88,7 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .page{flex:1;overflow:auto}
 .cols{display:flex;gap:8px;flex:1;min-width:0;position:relative}
 .chatcol{flex:0 1 460px;min-width:340px}
+.gutter{flex:0 0 8px;margin:0 -4px;cursor:col-resize;border-radius:4px;z-index:2;touch-action:none}.gutter:hover,.gutter:focus-visible,.gutter.drag{background:var(--green);opacity:.7;outline:0}
 .workcol{flex:1 1 0}
 .wtabs{padding:8px 10px;border-bottom:1px solid var(--line);flex:0 0 auto;background:var(--side)}
 .wbody{flex:1;overflow:auto;min-height:0}
@@ -143,7 +144,7 @@ button.sm{min-height:28px;padding:3px 9px;font-size:11px}
   #app{flex-direction:column;height:auto;min-height:100vh}
   #sidebar,#sidebar.mini{width:100%;flex:none;flex-direction:row;overflow-x:auto;align-items:center}
   #apprail{width:100%;flex:none;flex-direction:row}
-  .cols{flex-direction:column}
+  .cols{flex-direction:column}.gutter{display:none}
   .chatcol{flex:none;min-height:80vh}.workcol{flex:none;min-height:80vh}
   .codewrap{flex-direction:column}.ctree{flex:none;max-height:240px}
 }

@@ -8,11 +8,11 @@
   const say = (t, bad) => { st.textContent = t; st.className = bad ? "err" : ""; };
 
   const html = await fetch("/s/" + encodeURIComponent(q.get("p")) + "/" + q.get("f").split("/").map(encodeURIComponent).join("/")).then((r) => r.ok ? r.text() : Promise.reject(new Error("can't read " + q.get("f"))));
-  if (kind === "project") say("Contract OK");
+  if (kind === "project") say("Contract OK · shop navigation is off in this preview");
   else {
     const has = (m) => new RegExp("data-cs\\s*=\\s*([\"'])" + m + "\\1").test(html.replace(/<!--[\s\S]*?-->/g, ""));
     const miss = [!has("price") && "price", !has("add-to-cart") && "add-to-cart"].filter(Boolean);
-    miss.length ? say("Contract: missing " + miss.join(", "), true) : say("Contract OK: price ✓ add-to-cart ✓");
+    miss.length ? say("Contract: missing " + miss.join(", "), true) : say("Contract OK: price ✓ add-to-cart ✓ · shop navigation is off in this preview");
   }
   addEventListener("message", (e) => {
     if (e.source !== shop.contentWindow || !e.data) return;

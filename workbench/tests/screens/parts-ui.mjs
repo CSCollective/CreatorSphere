@@ -40,6 +40,19 @@ try {
   await page.waitForSelector(".itembar");
   assert.match(await page.locator(".itembar").innerText(), /Product Listing.*Choon Deck.*linked/s);
   await page.screenshot({ path: path.join(out, "parts-item.png") });
+  // widths: drag the bar between chat and workspace; it sticks after a reload and resets on double-click
+  const chatW = async () => Math.round((await page.locator(".chatcol").boundingBox()).width);
+  const w0 = await chatW(), gb = await page.locator(".gutter").boundingBox();
+  await page.mouse.move(gb.x + 4, gb.y + 200); await page.mouse.down(); await page.mouse.move(gb.x + 164, gb.y + 200, { steps: 5 }); await page.mouse.up();
+  const w1 = await chatW(); assert.ok(w1 > w0 + 100, `chat widened ${w0} -> ${w1}`);
+  await page.reload(); await page.waitForSelector(".gutter");
+  assert.ok(Math.abs((await chatW()) - w1) < 3, "width is remembered");
+  await page.locator(".gutter").dblclick(); assert.ok(Math.abs((await chatW()) - w0) < 3, "double-click resets");
+  // full screen
+  await page.locator(".wbody button.tab", { hasText: "Preview" }).click().catch(() => {});
+  await page.locator("button", { hasText: "full screen" }).click();
+  await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.matches("iframe.frame"));
+  await page.evaluate(() => document.exitFullscreen());
   await page.locator(".itembar button.danger").click();
   const rm = page.locator("dialog[open]");
   assert.match(await rm.innerText(), /Deletes the CreatorSphere listing "Choon Deck"/);

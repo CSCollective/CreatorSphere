@@ -273,11 +273,31 @@ function selectApp(id) {
   renderAppRail(ui.proj); buildShell($("#main"), ui.proj);
 }
 
+// Drag the bar between the chat and the workspace to change their widths (arrows work too; double-click resets).
+function resizer(chat) {
+  const set = (w) => {
+    const max = (chat.parentElement?.clientWidth || 1400) - 360, v = Math.round(Math.max(280, Math.min(max, w)));
+    chat.style.flex = `0 0 ${v}px`; chat.style.minWidth = "280px"; store.set("chatW", String(v)); return v;
+  };
+  const bar = h("div", { class: "gutter", role: "separator", "aria-orientation": "vertical", tabindex: "0", title: "Drag to resize · double-click to reset" });
+  bar.addEventListener("pointerdown", (e) => {
+    bar.setPointerCapture(e.pointerId); bar.classList.add("drag");
+    const left = chat.getBoundingClientRect().left;
+    const move = (ev) => set(ev.clientX - left);
+    const up = () => { bar.classList.remove("drag"); bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); };
+    bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up);
+  });
+  bar.addEventListener("dblclick", () => { chat.style.flex = ""; chat.style.minWidth = ""; store.set("chatW", ""); });
+  bar.addEventListener("keydown", (e) => { if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); set(chat.getBoundingClientRect().width + (e.key === "ArrowRight" ? 24 : -24)); } });
+  return bar;
+}
 function buildShell(main, proj) {
   main.replaceChildren();
   const chatcol = h("section", { class: "panel chatcol" }), workcol = h("section", { class: "panel workcol" });
   ui.drawerEl = h("aside", { class: "panel drawer", hidden: true });
-  main.append(h("div", { class: "cols" }, chatcol, workcol, ui.drawerEl));
+  const cols = h("div", { class: "cols" }, chatcol, resizer(chatcol), workcol, ui.drawerEl);
+  main.append(cols);
+  const w = Number(store.get("chatW", "")); if (w) chatcol.style.cssText += `flex:0 0 ${w}px;min-width:280px`;
   buildChatCol(chatcol, proj);
   buildWorkCol(workcol, proj);
 }
@@ -836,7 +856,7 @@ function previewPane(proj, toAndroid) {
   api(`/projects/${enc(proj.name)}/links`).then((l) => { csLink = l.creatorsphere || null; }).catch(() => {}).finally(() => { linksLoaded = true; drawDevs(); drawFrame(); });
   drawDevs(); drawFrame(); poll().then(() => { if (running) startPolling(poll); });
   return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
-    h("div", { class: "row" }, startBtn, stopBtn, reload, openTab, h("button", { title: "Open the page in a hidden browser and report errors", onclick: runCheck }, "check for errors")), errBox, checkBox, urlLine, frameWrap,
+    h("div", { class: "row" }, startBtn, stopBtn, reload, openTab, h("button", { title: "Show the preview full screen (Esc to leave)", onclick: () => { const f = $("iframe.frame"); if (!f) return toast("Start the preview first."); f.requestFullscreen?.().catch(() => toast("Full screen isn't available here.")); } }, "⛶ full screen"), h("button", { title: "Open the page in a hidden browser and report errors", onclick: runCheck }, "check for errors")), errBox, checkBox, urlLine, frameWrap,
     h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
 }
 // ---------- master chat: plan across projects, run through each project's own chats ----------

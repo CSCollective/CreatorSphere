@@ -1342,8 +1342,12 @@ return Promise.resolve(new Response(JSON.stringify(/vnd\\.pgrst\\.object/.test(a
 return f0.apply(this,arguments);};
 function logic(){var els=document.querySelectorAll("body *");for(var n=0;n<els.length&&n<300;n++){var k=Object.keys(els[n]).find(function(x){return x.indexOf("__reactFiber$")===0});if(!k)continue;
 for(var f=els[n][k];f;f=f.return){var L=f.stateNode&&f.stateNode.logic;if(L&&L.viewProduct)return L;}}return null;}
+function lock(L){var ss=L.setState;L.setState=function(p,cb){var v=typeof p==="function"?p(L.state):p;
+if(v&&typeof v==="object"){var c=L.state||{};if(("page" in v&&v.page!==c.page)||("productId" in v&&v.productId!==c.productId)||("projectId" in v&&v.projectId!==c.projectId))return;}
+return ss.call(L,v,cb);};}
+document.addEventListener("click",function(e){var a=e.target.closest&&e.target.closest("a[href]");if(a&&a.getAttribute("href").charAt(0)!=="#")e.preventDefault();},true);
 var tries=0,t=setInterval(function(){tries++;var L=logic(),st=L&&L.state&&L.state.data;
-if(st==="ok"){clearInterval(t);K==="product"?L.viewProduct(ID):L.viewProject(ID);parent.postMessage({csPreview:"open"},"*");}
+if(st==="ok"){clearInterval(t);K==="product"?L.viewProduct(ID):L.viewProject(ID);lock(L);parent.postMessage({csPreview:"open"},"*");}
 else if(st==="fail"||tries>100){clearInterval(t);parent.postMessage({csPreview:"fail"},"*");}},300);})();</script>`;
 }
 async function serveFile(res, base, rel, extraHeaders = {}) {
