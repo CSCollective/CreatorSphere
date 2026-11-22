@@ -461,7 +461,7 @@ function buildChatCol(col, proj) {
             const den = ev.type === "result" && ev.permission_denials || [];
             if (den.length) {
               const names = [...new Set(den.map((d) => d.tool_name))];
-              cv.note(names.includes("Artifact") ? "Claude tried to publish a claude.ai artifact, which this chat can't do. Ask it to write the page to the file instead."
+              cv.note(names.includes("Artifact") ? "Claude tried a claude.ai artifact action that needs your approval (such as deleting one), which this chat can't ask for."
                 : `${names.join(", ")} needs approval, which this chat can't ask for. Build mode only auto-approves file edits; ${mode.value === "acceptEdits" ? "try Auto mode (Shift+Tab) or run that step yourself." : "switch to Build (Shift+Tab) for edits."}`);
             }
           },

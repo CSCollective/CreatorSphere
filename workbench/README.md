@@ -50,7 +50,7 @@ Reads use Supabase's read-only endpoint. Sensitive-looking columns (email, phone
 ## Not included
 Desktop-app packaging (Electron). iOS. A live Claude Design editor frame (claude.ai refuses to be framed).
 CreatorSphere demos are single-file HTML; window.claude artifact features don't work there.
-Artifact import limits `claude -p` to the Artifact tool (no Bash, Write, web or MCP tools; anything that would prompt is denied), but Claude Code has no rule that limits that tool to reading, so the read-only limit is the prompt's instruction. Delete still always asks, so it is denied.
+Chats may use Claude's Artifact tool, so Claude can read an artifact you give it a link to; Claude Code has no rule limiting that tool to reading, so a chat could also publish or update one of your private claude.ai artifacts (a delete still asks, so it is refused). Artifact import limits `claude -p` to the Artifact tool (no Bash, Write, web or MCP tools; anything that would prompt is denied), but Claude Code has no rule that limits that tool to reading, so the read-only limit is the prompt's instruction. Delete still always asks, so it is denied.
 
 ## Safety
 Host/Origin checks, confined paths, git run without a shell, designs served sandboxed, dotfiles never served, no bypass-permissions mode, tokens never written to project files.

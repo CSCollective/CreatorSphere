@@ -768,10 +768,9 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   const jobClass = JOB_CLASSES.includes(job) ? job : mode === "plan" ? "plan" : "build";
   args.push("--model", resolveModel({ explicit: model, job: jobClass, cfg: await loadConfig() }));
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
-  args.push("--allowedTools", "WebSearch,WebFetch"); // web search and fetch are always allowed
+  args.push("--allowedTools", "WebSearch,WebFetch,Artifact"); // web search, fetch and reading claude.ai artifacts are always allowed (a delete still asks, so it is refused here)
   const upDir = path.join(UPLOADS, project);
   if (exists(upDir)) args.push("--add-dir", upDir); // lets Claude read what was attached to this project's chats
-  args.push("--disallowedTools", "Artifact"); // pages are written to files; publishing to claude.ai can never be approved from a -p run
   if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
   const finalPrompt = agent && safeName(agent) ? `Use the ${agent} subagent for this task:\n\n${prompt}` : prompt;
