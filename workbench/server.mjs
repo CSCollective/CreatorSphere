@@ -756,6 +756,7 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   args.push("--model", resolveModel({ explicit: model, job: jobClass, cfg: await loadConfig() }));
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
   args.push("--allowedTools", "WebSearch,WebFetch"); // web search and fetch are always allowed
+  args.push("--disallowedTools", "Artifact"); // pages are written to files; publishing to claude.ai can never be approved from a -p run
   if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
   const finalPrompt = agent && safeName(agent) ? `Use the ${agent} subagent for this task:\n\n${prompt}` : prompt;

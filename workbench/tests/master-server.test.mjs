@@ -64,6 +64,7 @@ test("approved task runs in a chat of its own project on sonnet in acceptEdits",
   assert.equal((await log()).length, before + 1);
   assert.equal(a.argv[a.argv.indexOf("--model") + 1], "sonnet");
   assert.equal(a.argv[a.argv.indexOf("--permission-mode") + 1], "acceptEdits");
+  assert.equal(a.argv[a.argv.indexOf("--disallowedTools") + 1], "Artifact", "chats never try to publish an artifact");
   const chats = (await api("/projects/p1/chats")).body;
   assert.ok(chats.some((c) => c.id === v.plan.tasks[0].chatId && /^Master:/.test(c.title)));
 });

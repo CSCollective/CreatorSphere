@@ -245,7 +245,7 @@ function designButtons(it) {
 function pageButtons(it) {
   const base = `/projects/${enc(ui.proj.name)}/items/${it.id}`;
   const what = it.type === "listing" ? "product" : "portfolio";
-  const draft = () => fillChat(`Design the custom ${what} page for "${it.title}" in ${it.folder}/index.html. Follow CONTRACT.md and use ${it.type === "listing" ? "LISTING.md" : "PORTFOLIO.md"} for the details; both are in this folder. The existing images come from CreatorSphere at runtime (see those files); do not download them. Use what the app in this project shows.`);
+  const draft = () => fillChat(`Design the custom ${what} page for "${it.title}" in ${it.folder}/index.html. Write the finished page to that file on disk (do not publish an artifact). Follow CONTRACT.md and use ${it.type === "listing" ? "LISTING.md" : "PORTFOLIO.md"} for the details; both are in this folder. The existing images come from CreatorSphere at runtime (see those files); do not download them. Use what the app in this project shows.`);
   const publish = guard(async () => {
     const r = await api(base + "/publish", { method: "POST" });
     toast("Published." + (r.warnings?.length ? " " + r.warnings.join(" ") : ""));
@@ -435,7 +435,11 @@ function buildChatCol(col, proj) {
           onEvent: (ev) => {
             cv.feed(ev);
             const den = ev.type === "result" && ev.permission_denials || [];
-            if (den.length) cv.note(`Blocked by the permission mode: ${[...new Set(den.map((d) => d.tool_name))].join(", ")}. Switch to Build (Shift+Tab) to let Claude make changes.`);
+            if (den.length) {
+              const names = [...new Set(den.map((d) => d.tool_name))];
+              cv.note(names.includes("Artifact") ? "Claude tried to publish a claude.ai artifact, which this chat can't do. Ask it to write the page to the file instead."
+                : `${names.join(", ")} needs approval, which this chat can't ask for. Build mode only auto-approves file edits; ${mode.value === "acceptEdits" ? "try Auto mode (Shift+Tab) or run that step yourself." : "switch to Build (Shift+Tab) for edits."}`);
+            }
           },
         });
       } catch (e) { if (e.name === "AbortError") stopped = true; else { cv.end(false); throw e; } }
