@@ -435,9 +435,10 @@ function buildChatCol(col, proj) {
   };
 
   const submit = guard(async () => {
-    const text = prompt.value.trim();
-    if (!text || abort || !cs.msgs) return;
-    if (text.startsWith("/") && runSlash(text)) { prompt.value = ""; prompt.style.height = "auto"; hidePop(); return; }
+    let text = prompt.value.trim();
+    if ((!text && !attach.length) || abort || !cs.msgs) return;
+    if (attach.some((a) => !a.path)) return toast("Wait for the files to finish uploading.");
+    if (text.startsWith("/") && !attach.length && runSlash(text)) { prompt.value = ""; prompt.style.height = "auto"; hidePop(); return; }
     abort = new AbortController(); setRunning(true); hidePop();
     try {
       if (!cs.id) {
@@ -447,10 +448,13 @@ function buildChatCol(col, proj) {
       prompt.value = ""; prompt.style.height = "auto"; lastPrompt = text; store.set("last:" + proj.name, text);
       const chat = cs.msgs, cv = viewOf(chat);
       chat.querySelector(".empty")?.remove();
-      cv.user(text); cv.begin();
+      const files = attach.splice(0); drawAttach();
+      const shown = files.length ? (text ? text + "\n" : "") + files.map((a) => "📎 " + a.name).join("\n") : text;
+      const sent = files.length ? (text || "Please look at the attached files.") + "\n\nAttached files (read them with your Read tool; they are stored outside the project folder):\n" + files.map((a) => "- " + a.path).join("\n") : text;
+      cv.user(shown); cv.begin();
       let stopped = false;
       try {
-        await streamChat(proj.name, text, {
+        await streamChat(proj.name, sent, {
           mode: mode.value, agent: agent.value, chatId: cs.id, model: model.value, job: takeJob(text, proj.name), effort: effort.value, maxTurns: turns.value ? Number(turns.value) : undefined, signal: abort.signal,
           onEvent: (ev) => {
             cv.feed(ev);
@@ -563,16 +567,38 @@ function buildChatCol(col, proj) {
     if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
   });
 
+  // Attachments: any file type, by button, paste or drop. Each is uploaded at once and its path goes into the prompt.
+  const attach = [];
+  const attachBar = h("div", { class: "row attach", style: "flex-wrap:wrap;gap:6px" });
+  const drawAttach = () => attachBar.replaceChildren(...attach.map((a) => h("span", { class: "achip", title: a.path || "uploading…" },
+    a.thumb ? h("img", { src: a.thumb, alt: "" }) : "📎", a.name, h("small", { class: "hint" }, a.path ? fmtBytes(a.size) : "uploading…"),
+    h("button", { type: "button", class: "sm", title: "Remove", onclick: () => { attach.splice(attach.indexOf(a), 1); drawAttach(); } }, "×"))));
+  const addFiles = (files) => {
+    for (const f of files) {
+      const name = /^image\.(png|jpe?g|gif|webp)$/i.test(f.name) ? `pasted-${Date.now()}.${f.name.split(".").pop()}` : f.name || "file";
+      const a = { name, size: f.size, path: "", thumb: f.type.startsWith("image/") ? URL.createObjectURL(f) : "" };
+      attach.push(a); drawAttach();
+      fetch(`/api/projects/${enc(proj.name)}/uploads?name=${enc(name)}`, { method: "POST", body: f })
+        .then(async (r) => { const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || r.statusText); a.path = d.path; })
+        .catch((e) => { attach.splice(attach.indexOf(a), 1); toast(`${name}: ${e.message}`); })
+        .finally(drawAttach);
+    }
+  };
+  const fileIn = h("input", { type: "file", multiple: true, style: "display:none", onchange: (e) => { addFiles([...e.target.files]); e.target.value = ""; } });
+  prompt.addEventListener("paste", (e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); addFiles(fs); } });
+  col.addEventListener("dragover", (e) => { if ([...(e.dataTransfer?.types || [])].includes("Files")) e.preventDefault(); });
+  col.addEventListener("drop", (e) => { if (e.dataTransfer?.files?.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } });
   col.append(
     h("div", { class: "chead" }, h("div", { class: "ctitle" }, h("b", {}, proj.name), app && !app.root && h("span", { class: "chip" }, app.name), h("span", { class: "hint mono", style: "margin-left:auto" }, proj.stack)), ui.gitBar),
     h("div", { class: "row chatbar" }, sel, h("button", { class: "sm icon", title: "Start a new chat", onclick: () => { openChat(null); sel.value = ""; } }, "+"),
       (() => { const m = h("details", { class: "menu" }, h("summary", { class: "sm", title: "Chat actions" }, "⋯"),
         h("div", { class: "menupop" }, h("button", { onclick: () => { m.removeAttribute("open"); history(); } }, "History"), h("button", { onclick: () => { m.removeAttribute("open"); rename(); } }, "Rename chat"), h("button", { class: "danger", onclick: () => { m.removeAttribute("open"); del(); } }, "Delete chat"))); return m; })()),
     slot, todoCard,
-    h("div", { class: "composer" }, pop, prompt,
+    h("div", { class: "composer" }, pop, attachBar, prompt, fileIn,
       h("div", { class: "row opts adv", id: "advopts" }, effort, turns, agent, h("button", { class: "sm", title: "Create an agent or skill for this project", onclick: () => openDrawer("agents") }, "+ agent")),
       h("div", { class: "row opts" }, mode, model,
-        h("button", { class: "sm icon", title: "More options: effort, step limit, agents", onclick: () => $("#advopts")?.classList.toggle("on") }, "⚙"), send)));
+        h("button", { class: "sm icon", title: "More options: effort, step limit, agents", onclick: () => $("#advopts")?.classList.toggle("on") }, "⚙"),
+        h("button", { class: "sm icon", title: "Attach files or images (you can also paste or drop them here)", onclick: () => fileIn.click() }, "📎"), send)));
 
   // initial content
   (async () => {
@@ -1823,6 +1849,7 @@ async function csSettingsCard(storage) {
 
 // ---------- CreatorSphere Products and Demos (scoped to the connected crew member) ----------
 // Raw upload (file body) to a CreatorSphere route; same error shape as api().
+const fmtBytes = (n) => (n < 1024 ? n + " B" : n < 1048576 ? Math.round(n / 1024) + " KB" : (n / 1048576).toFixed(1) + " MB");
 async function csUpload(path, file) {
   const res = await fetch("/api/creatorsphere/" + path, { method: "POST", body: file });
   const data = await res.json().catch(() => ({}));

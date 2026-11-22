@@ -24,6 +24,7 @@ Four floating panels (collapse to icons below ~1100px):
 ## What works
 - **Projects:** list, new from 7 templates, open any existing folder. Every screen after that is scoped to the chosen project.
 - **Overview:** stack, structure, Claude analysis, create CLAUDE.md
+- **Attachments:** attach any file type to a chat with the 📎 button, by pasting (screenshots too) or by dropping files on the chat. Each uploads at once (100 MB max each) into `~/ClaudeWorkbench/uploads/<project>/`, outside your project, and its path goes into the message; Claude reads it with its own tools, so images, PDFs and text work best.
 - **Chat + live preview:** streams the CLI, resumable sessions, three permission modes, subagent picker; dev-server preview in phone/tablet/desktop frames (Expo Go address shown for Expo)
 - **Emulator (Kotlin):** finds the Android SDK, boots virtual devices, Gradle build + install + launch, screen mirror with click-to-tap, back/home/recents/rotate, live logcat with filters, "fix with Claude" on crashes and failed builds
 - **Design:** Claude writes HTML mock-ups into `design/` (sandboxed preview); paste a published embed link; side window for the Claude Design editor

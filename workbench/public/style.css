@@ -326,3 +326,5 @@ label .hint{font-weight:400;letter-spacing:0;text-transform:none;font-family:var
 :root label.check.check{flex-direction:row;align-items:center;gap:6px;font:13px/1.4 var(--font,inherit);color:var(--text);letter-spacing:0;text-transform:none}
 :root label.check input{width:auto;min-height:0}
 .tpl+.tpl,details .tpl{margin-top:8px}
+
+.achip{display:inline-flex;align-items:center;gap:6px;padding:3px 6px;border:1px solid var(--line);font-size:12px;max-width:100%}.achip img{height:28px;width:28px;object-fit:cover}.attach:empty{display:none}

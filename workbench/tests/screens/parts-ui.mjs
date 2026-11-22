@@ -103,5 +103,17 @@ try {
   assert.match(await page.locator(".working").innerText(), /\d+s/);
   await page.keyboard.press("Escape");
   await page.waitForFunction(() => !document.querySelector(".working"), null, { timeout: 8000 });
+  // attachments: any type by button, and pasted images; they upload at once and are named in the sent message
+  await page.locator(".composer input[type=file]").setInputFiles([
+    { name: "brief.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4") },
+    { name: "loop.wav", mimeType: "audio/wav", buffer: Buffer.from("RIFF") },
+    { name: "data.xyz", mimeType: "", buffer: Buffer.from("anything") }]);
+  await page.evaluate(() => { const dt = new DataTransfer(); dt.items.add(new File([new Uint8Array([137, 80, 78, 71])], "image.png", { type: "image/png" })); document.querySelector(".composer textarea").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true })); });
+  await page.waitForFunction(() => document.querySelectorAll(".achip").length === 4 && [...document.querySelectorAll(".achip small")].every((x) => !/uploading/.test(x.textContent)));
+  assert.match(await page.locator(".attach").innerText(), /brief\.pdf[\s\S]*loop\.wav[\s\S]*data\.xyz[\s\S]*pasted-\d+\.png/);
+  await page.locator(".composer textarea").fill("use these");
+  await page.locator(".composer button.go").click();
+  await page.waitForFunction(() => document.querySelectorAll(".achip").length === 0);
+  assert.match(await page.locator(".me").last().innerText(), /use these[\s\S]*📎 brief\.pdf/);
   console.log("parts UI ok");
 } finally { await browser.close(); srv.kill(); await fake.close?.(); await fs.rm(home, { recursive: true, force: true }); }

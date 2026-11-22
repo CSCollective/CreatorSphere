@@ -27,6 +27,7 @@ const HOST = "127.0.0.1"; // never expose this beyond your own machine
 const HOME = path.join(os.homedir(), "ClaudeWorkbench");
 const ROOT = process.env.WORKBENCH_PROJECTS || path.join(HOME, "projects");
 const CONFIG = path.join(HOME, "config.json");
+const UPLOADS = path.join(HOME, "uploads"); // files attached in chats live here, outside every project
 const itemStore = createItemStore(path.join(HOME, "items.json"));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
 const CLAUDE_BIN = process.env.CLAUDE_BIN || "claude";
@@ -735,6 +736,18 @@ async function gitLog(project) {
   return r.out.split("\n").filter(Boolean).map((l) => { const [hash, subject, when] = l.split("|"); return { hash, subject, when }; });
 }
 
+// Files attached to a chat: any type, kept outside the project (and its git) under ~/ClaudeWorkbench/uploads/<project>/.
+const MAX_UPLOAD = 100 * 1024 * 1024;
+async function saveUpload(project, rawName, data) {
+  await projectDir(project);
+  if (!data.length) throw httpError(400, "That file is empty.");
+  const name = String(rawName || "file").replace(/[\\/\u0000-\u001f]/g, "_").replace(/^\.+/, "").slice(-120) || "file";
+  const dir = path.join(UPLOADS, project);
+  await fs.mkdir(dir, { recursive: true });
+  const file = path.join(dir, crypto.randomBytes(4).toString("hex") + "-" + name);
+  await fs.writeFile(file, data);
+  return { path: file, name, size: data.length };
+}
 // ---------- chat: stream the claude CLI as server-sent events ----------
 async function chat(req, res, { project, prompt, sessionId, agent, permissionMode, app, chatId: cid, model, job, effort, web, maxTurns }) {
   let rec = null;
@@ -756,6 +769,8 @@ async function chat(req, res, { project, prompt, sessionId, agent, permissionMod
   args.push("--model", resolveModel({ explicit: model, job: jobClass, cfg: await loadConfig() }));
   if (["low", "medium", "high", "xhigh", "max"].includes(effort)) args.push("--effort", effort);
   args.push("--allowedTools", "WebSearch,WebFetch"); // web search and fetch are always allowed
+  const upDir = path.join(UPLOADS, project);
+  if (exists(upDir)) args.push("--add-dir", upDir); // lets Claude read what was attached to this project's chats
   args.push("--disallowedTools", "Artifact"); // pages are written to files; publishing to claude.ai can never be approved from a -p run
   if (Number.isInteger(maxTurns) && maxTurns >= 1 && maxTurns <= 200) args.push("--max-turns", String(maxTurns));
   if (sessionId && /^[0-9a-f-]{8,}$/i.test(sessionId)) args.push("--resume", sessionId);
@@ -1423,6 +1438,7 @@ const server = http.createServer(async (req, res) => {
         if (m === "POST" && c === "check") { await scopedDir(p, app); return json(res, 200, await previewCheck(p, app)); }
         if (m === "POST" && c === "stop") { await scopedDir(p, app); return json(res, 200, previewStop(p, app)); }
       }
+      if (a === "projects" && p && b === "uploads" && m === "POST") return json(res, 201, await saveUpload(p, url.searchParams.get("name"), await readRaw(req, MAX_UPLOAD)));
       if (a === "projects" && p && b === "master") return await masterRoutes(req, res, m, p, c);
       if (a === "projects" && p && b === "items") return await itemRoutes(req, res, m, p, c, d, url);
       if (a === "projects" && p && b === "apps" && m === "GET") return json(res, 200, await detectApps(p));

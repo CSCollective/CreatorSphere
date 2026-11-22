@@ -106,3 +106,30 @@ test("reset clears the conversation; bad mode and empty prompt are refused", asy
   const v = (await api("/projects/p1/master")).body;
   assert.deepEqual([v.messages.length, v.plan], [0, null]);
 });
+
+const up = (name, body) => fetch(BASE + "/api/projects/p1/uploads?name=" + encodeURIComponent(name), { method: "POST", body });
+
+test("chat attachments: any type is stored outside the project, names are made safe, Claude is given the folder", async () => {
+  const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
+  const r = await up("../../shot.png", png);
+  assert.equal(r.status, 201);
+  const f = await r.json();
+  assert.equal(f.name, ".._.._shot.png".replace(/^\.+/, ""));
+  assert.ok(f.path.startsWith(path.join(home, "ClaudeWorkbench/uploads/p1") + path.sep), f.path);
+  assert.deepEqual(await fs.readFile(f.path), png);
+  for (const n of ["notes.pdf", "song.wav", "archive.zip", "weird.xyz", "no-extension"]) assert.equal((await up(n, Buffer.from("x"))).status, 201, n + " is accepted");
+  assert.equal((await up("empty.txt", Buffer.alloc(0))).status, 400);
+  assert.equal((await fetch(BASE + "/api/projects/nope/uploads?name=a", { method: "POST", body: "x" })).status, 404);
+  const before = (await log()).length;
+  await sse("/chat", { project: "p1", prompt: "look at " + f.path });
+  const a = (await log()).at(-1);
+  assert.equal((await log()).length, before + 1);
+  assert.equal(a.argv[a.argv.indexOf("--add-dir") + 1], path.join(home, "ClaudeWorkbench/uploads/p1"));
+  assert.ok(a.prompt.includes(f.path));
+});
+
+test("projects without attachments get no --add-dir", async () => {
+  assert.equal((await api("/projects", "POST", { name: "p3", template: "static-site" })).status, 201);
+  await sse("/chat", { project: "p3", prompt: "hi" });
+  assert.ok(!(await log()).at(-1).argv.includes("--add-dir"));
+});
