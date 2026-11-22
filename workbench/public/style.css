@@ -239,6 +239,7 @@ button.send{margin-left:auto;padding:5px 16px;min-height:30px;font-weight:600}
 .think{color:var(--mute);font-size:13px}.think summary{cursor:pointer;list-style:none;font-style:italic}.think summary::before{content:"▸ "}.think[open] summary::before{content:"▾ "}
 .thinkbody{white-space:pre-wrap;margin:4px 0 0 12px;padding-left:10px;border-left:2px solid var(--line);font-size:12.5px;line-height:1.55}
 .note{font-size:12.5px;color:var(--mute)}.note.bad{color:var(--red)}
+.working{font:12px ui-monospace,Menlo,monospace;color:var(--green);padding:6px 0;animation:wk 1.4s ease-in-out infinite}@keyframes wk{50%{opacity:.45}}
 .turnfoot{font:11px ui-monospace,Menlo,monospace;color:var(--mute);opacity:.75;padding-top:2px}
 .tool2{font-size:13px;margin:-6px 0}
 .tool2 .thead{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:4px 6px;border-radius:6px;cursor:pointer;color:var(--text)}

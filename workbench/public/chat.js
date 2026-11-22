@@ -222,7 +222,12 @@ export function chatView(root, { onTodos } = {}) {
   const todoHook = (t) => { cv.todos = t; onTodos?.(t); };
   cv.setTodoHandler = (f) => { onTodos = f; };
 
-  const add = (el, parent) => { (parent || root).insertBefore(el, parent ? null : pill); settle(); return el; };
+  // "Claude is working" line, kept last while a turn runs: what it is doing and how long it has been going.
+  const ind = h("div", { class: "working", role: "status" });
+  let indTimer = 0, indSince = 0, indLabel = "Starting";
+  const drawInd = () => { ind.textContent = `${indLabel}… ${Math.floor((Date.now() - indSince) / 1000)}s`; };
+  const setLabel = (t) => { indLabel = t; if (indTimer) drawInd(); };
+  const add = (el, parent) => { (parent || root).insertBefore(el, parent ? null : (ind.isConnected ? ind : pill)); settle(); return el; };
   let blocks = new Map(), tools = new Map(), streamed = new Set(), msgId = "", turnText = false, cur = null;
   const parentOf = (ev) => (ev.parent_tool_use_id && tools.get(ev.parent_tool_use_id)?.sub) || null;
 
@@ -239,7 +244,11 @@ export function chatView(root, { onTodos } = {}) {
   };
 
   cv.user = (text) => { add(h("div", { class: "me" }, text)); toBottom(); };
-  cv.begin = () => { blocks = new Map(); streamed = new Set(); turnText = false; cur = null; };
+  cv.begin = () => {
+    blocks = new Map(); streamed = new Set(); turnText = false; cur = null;
+    clearInterval(indTimer); indSince = Date.now(); indLabel = "Starting"; drawInd();
+    root.insertBefore(ind, pill); indTimer = setInterval(drawInd, 1000); settle();
+  };
   cv.note = (text, err) => add(h("div", { class: "note" + (err ? " bad" : "") }, text));
   cv.tool = (name, input, id, parent) => {
     const t = toolBlock(name, input, { onTodos: todoHook });
@@ -254,8 +263,8 @@ export function chatView(root, { onTodos } = {}) {
       if (e.type === "message_start") { msgId = e.message?.id || ""; blocks = new Map(); }
       else if (e.type === "content_block_start") {
         const cb = e.content_block || {};
-        if (cb.type === "text") { blocks.set(e.index, textBlock(par)); }
-        else if (cb.type === "thinking") blocks.set(e.index, thinkBlock(par));
+        if (cb.type === "text") { setLabel("Writing"); blocks.set(e.index, textBlock(par)); }
+        else if (cb.type === "thinking") { setLabel("Thinking"); blocks.set(e.index, thinkBlock(par)); }
       } else if (e.type === "content_block_delta") {
         const b = blocks.get(e.index), d = e.delta || {};
         if (b && d.type === "text_delta") { turnText = true; streamed.add(msgId); appendText(b, d.text || ""); }
@@ -270,6 +279,7 @@ export function chatView(root, { onTodos } = {}) {
         else if (b.type === "thinking" && b.thinking && !streamed.has(mid)) { const t = thinkBlock(par); t.el.textContent = b.thinking; }
         else if (b.type === "tool_use") {
           const ex = tools.get(b.id);
+          setLabel("Running " + b.name);
           if (ex) ex.setInput(b.input); else cv.tool(b.name, b.input, b.id, par);
         }
       }
@@ -294,6 +304,7 @@ export function chatView(root, { onTodos } = {}) {
     if (parts.length) add(h("div", { class: "turnfoot" }, parts.join("  ·  ")));
   };
   cv.end = (stopped) => {
+    clearInterval(indTimer); indTimer = 0; ind.remove();
     for (const t of tools.values()) t.finish(stopped);
     for (const b of blocks.values()) if (b.raf) { cancelAnimationFrame(b.raf); b.raf = 0; if (!b.think) renderMd(b.text, b.el); }
     if (stopped) cv.note("Stopped.");

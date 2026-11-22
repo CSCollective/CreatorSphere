@@ -439,7 +439,7 @@ function buildChatCol(col, proj) {
             if (den.length) cv.note(`Blocked by the permission mode: ${[...new Set(den.map((d) => d.tool_name))].join(", ")}. Switch to Build (Shift+Tab) to let Claude make changes.`);
           },
         });
-      } catch (e) { if (e.name === "AbortError") stopped = true; else throw e; }
+      } catch (e) { if (e.name === "AbortError") stopped = true; else { cv.end(false); throw e; } }
       cv.end(stopped);
     } finally { abort = null; setRunning(false); }
     loadList(); gitBarRefresh(); if (ui.drawer === "git") renderDrawer();

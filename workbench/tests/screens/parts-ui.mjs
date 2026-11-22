@@ -81,5 +81,13 @@ try {
   await page.screenshot({ path: path.join(out, "master.png") });
   await page.locator("button.go:has-text('approve & run')").click();
   await page.waitForFunction(() => document.body.innerText.includes("Plan · done"), null, { timeout: 15000 });
+  // the chat shows that Claude is working while a turn runs, and removes it when stopped
+  await page.locator("button.tab", { hasText: "Preview" }).click();
+  await page.locator(".composer textarea").fill("HANGME");
+  await page.locator(".composer button.go").click();
+  await page.waitForSelector(".working");
+  assert.match(await page.locator(".working").innerText(), /\d+s/);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.querySelector(".working"), null, { timeout: 8000 });
   console.log("parts UI ok");
 } finally { await browser.close(); srv.kill(); await fake.close?.(); await fs.rm(home, { recursive: true, force: true }); }
