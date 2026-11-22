@@ -38,6 +38,11 @@ try {
   await page.locator("#apprail .appchip").first().click();
   await page.waitForSelector(".wtabs button.tab.on");
   assert.match(await page.locator(".wtabs button.tab.on").innerText(), /master/i, "Master opens its plan and run tab");
+  await page.locator("#apprail .appchip").nth(1).click(); // an ordinary part
+  await page.waitForFunction(() => !/master/i.test(document.querySelector(".wtabs")?.innerText || "x"));
+  assert.equal(await page.locator(".wtabs button.tab", { hasText: /master/i }).count(), 0, "no Master tab on ordinary parts");
+  await page.locator("#apprail .appchip").first().click();
+  await page.waitForFunction(() => /master/i.test(document.querySelector(".wtabs")?.innerText || ""));
   assert.match(await page.locator(".chatcol .ctitle").innerText(), /Master/, "its chat is the master chat");
   await page.locator('#apprail button[title^="Add a part"]').click();
   const dlg = page.locator("dialog[open]");
@@ -92,7 +97,7 @@ try {
   await page.waitForFunction(() => document.querySelector(".itembar")?.innerText.includes("Print"));
   // master chat of this project: plan, then approve and run in Build mode
   assert.equal(await page.locator('#sidebar a[href="#/master"]').count(), 0, "no global master");
-  await page.locator("button.tab", { hasText: "Master" }).click();
+  await page.locator("#apprail .appchip").first().click();
   await page.waitForSelector(".wbody textarea");
   await page.locator(".wbody textarea").fill("FAKEPLAN do it");
   await page.locator(".wbody button.go", { hasText: "send" }).click();

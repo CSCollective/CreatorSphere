@@ -62,7 +62,8 @@ const go = (project, view) => { location.hash = project ? `#/p/${enc(project)}` 
 
 async function refreshProjects() { state.projects = await api("/projects"); }
 const isAndroid = () => !!ui.proj && (ui.proj.tags.includes("Android/Gradle") || ui.apps.some((a) => a.kind === "Android/Gradle"));
-const visibleTabs = () => TABS;
+// The Master tab (plan and run) belongs to the Master part only.
+const visibleTabs = () => (ui.apps.find((a) => a.id === ui.app)?.master ? TABS : TABS.filter(([k]) => k !== "master"));
 
 async function render() {
   if (location.hash.startsWith("#/chat-demo")) return chatDemo();
