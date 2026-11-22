@@ -122,3 +122,32 @@ test("a demo has no default page to go back to", async () => {
   const it = await demoPart();
   assert.equal((await api(`/projects/Music/items/${it.id}/revert`, "POST")).status, 400);
 });
+
+const fresh = async (title, cs) => (await api("/projects/Music/items", "POST", { type: "listing", title, cs })).body;
+test("a listing part starts contract-ready: markers in index.html, CONTRACT.md and LISTING.md beside it", async () => {
+  const it = await fresh("Starter A", { kind: "product", id: "p1" });
+  const dir = path.join(proj, it.folder);
+  const html = await fs.readFile(path.join(dir, "index.html"), "utf8");
+  assert.match(html, /data-cs="add-to-cart"/);
+  assert.match(html, /data-cs="price"/);
+  assert.match(await fs.readFile(path.join(dir, "CONTRACT.md"), "utf8"), /^<!-- Refreshed from/);
+  assert.match(await fs.readFile(path.join(dir, "LISTING.md"), "utf8"), /# Choon Deck[\s\S]*CreatorSphere\.product\.images/);
+});
+
+test("linking later adds LISTING.md; an unlinked listing has CONTRACT.md only", async () => {
+  const it = await fresh("Starter B", null);
+  const dir = path.join(proj, it.folder);
+  await fs.access(path.join(dir, "CONTRACT.md"));
+  await assert.rejects(fs.access(path.join(dir, "LISTING.md")));
+  await api(`/projects/Music/items/${it.id}`, "PATCH", { cs: { kind: "product", id: "p1" } });
+  await fs.access(path.join(dir, "LISTING.md"));
+});
+
+test("a portfolio part gets a project starter, CONTRACT.md and PORTFOLIO.md", async () => {
+  fake.state.projects = [{ id: "j1", title: "Case", client: "Acme", year: "2026", blurb: "b", image: null, published: true, services: [], crew: [CREW_ID] }];
+  const it = (await api("/projects/Music/items", "POST", { type: "portfolio", title: "Case", cs: { kind: "project", id: "j1" } })).body;
+  const dir = path.join(proj, it.folder);
+  assert.match(await fs.readFile(path.join(dir, "index.html"), "utf8"), /CreatorSphere\.project\.title/);
+  await fs.access(path.join(dir, "CONTRACT.md"));
+  assert.match(await fs.readFile(path.join(dir, "PORTFOLIO.md"), "utf8"), /# Case[\s\S]*Acme/);
+});

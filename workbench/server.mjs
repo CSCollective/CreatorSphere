@@ -335,6 +335,7 @@ async function removeProject(name) {
 async function overview(name) {
   const dir = await projectDir(name);
   const contract = await cs.syncContract(dir, await siteDir()); // each time a project opens
+  for (const it of await itemStore.list(name).catch(() => [])) await refreshPartFiles(name, it); // listing and portfolio parts get CONTRACT.md and their row's details
   const stack = await detectStack(dir);
   const claudeMd = exists(path.join(dir, "CLAUDE.md"));
   const log = exists(path.join(dir, ".git")) ? (await git(dir, ["log", "-1", "--format=%cr"])).out.trim() : "";
@@ -451,7 +452,29 @@ async function detectApps(project) {
   }
   return apps;
 }
-const STUB = (title) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title.replace(/[<>&"]/g, "")}</title></head>\n<body>\n<h1>${title.replace(/[<>&"]/g, "")}</h1>\n</body></html>\n`;
+const esc = (t) => String(t).replace(/[<>&"]/g, "");
+const STUB = (title) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title></head>\n<body>\n<h1>${esc(title)}</h1>\n</body></html>\n`;
+// A listing starter already meets the contract (price and add-to-cart markers), so the shop frame and Publish work at once.
+const LISTING_STUB = (title) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>\n<style>body{margin:0;padding:32px;font:16px/1.5 system-ui,sans-serif}button{padding:14px 22px;font:700 15px system-ui;cursor:pointer}</style></head>\n<body>\n<h1 id="name"></h1>\n<p>Price: <span data-cs="price"></span></p>\n<button data-cs="add-to-cart" data-qty="1">Add to cart</button>\n<script>document.getElementById("name").textContent = CreatorSphere.product.name;</script>\n</body></html>\n`;
+const PORTFOLIO_STUB = (title) => `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>\n<style>body{margin:0;padding:32px;font:16px/1.5 system-ui,sans-serif}</style></head>\n<body>\n<h1 id="name"></h1>\n<script>document.getElementById("name").textContent = CreatorSphere.project.title;</script>\n</body></html>\n`;
+const rowMd = (it, r) => it.type === "listing"
+  ? `# ${r.name}\n\nCategory: ${r.cat || ""}\nPrice: ${r.price_from ? "from " : ""}${r.price_amount ?? ""}${r.digital ? " (digital)" : ""}\n\n${r.blurb || ""}\n\n${r.description || ""}\n\nSpecs:\n${(r.specs || []).map((x) => `- ${x.k}: ${x.v}`).join("\n")}\n\nThe listing has ${(r.images || []).length} image(s). Use them at runtime from CreatorSphere.product.images; do not download or copy them.\n`
+  : `# ${r.title}\n\nClient: ${r.client || ""}  Year: ${r.year || ""}\n\n${r.blurb || ""}\n\nThe entry ${r.image ? "has" : "has no"} cover image. Use it at runtime from CreatorSphere.project.image.\n`;
+// Claude in a part's chat can only see that folder, so the contract and the linked row's details are copied in. Best effort.
+async function refreshPartFiles(project, it) {
+  if (it.type !== "listing" && it.type !== "portfolio") return;
+  try {
+    const dir = await scopedDir(project, it.folder);
+    await cs.writeContract(dir, await siteDir());
+    // An untouched plain starter from the first version becomes the contract-ready one; anything edited is left alone.
+    const idx = path.join(dir, "index.html");
+    if ((await fs.readFile(idx, "utf8").catch(() => null)) === STUB(it.title)) await fs.writeFile(idx, it.type === "listing" ? LISTING_STUB(it.title) : PORTFOLIO_STUB(it.title));
+    if (!it.cs) return;
+    const list = it.cs.kind === "product" ? (await cs.crewRpc("crew_my_products")).products : (await cs.crewRpc("crew_my_projects")).projects;
+    const row = (list || []).find((x) => x.id === it.cs.id);
+    if (row) await fs.writeFile(path.join(dir, it.type === "listing" ? "LISTING.md" : "PORTFOLIO.md"), rowMd(it, row));
+  } catch {}
+}
 async function createItem(project, body) {
   const dir = await projectDir(project);
   const it = await itemStore.add(project, { type: body.type, title: body.title, label: body.label, cs: body.cs });
@@ -460,9 +483,10 @@ async function createItem(project, body) {
     if (!target.startsWith(dir + path.sep)) throw httpError(400, "Bad folder");
     await fs.mkdir(target, { recursive: true });
     const file = ["design", "app", "custom"].includes(it.type) ? "README.md" : "index.html";
-    const content = file === "README.md" ? `# ${it.title}\n` : STUB(it.title);
+    const content = file === "README.md" ? `# ${it.title}\n` : it.type === "listing" ? LISTING_STUB(it.title) : it.type === "portfolio" ? PORTFOLIO_STUB(it.title) : STUB(it.title);
     await fs.writeFile(path.join(target, file), content, { flag: "wx" }).catch((e) => { if (e.code !== "EEXIST") throw e; });
   } catch (e) { await itemStore.remove(project, it.id).catch(() => {}); throw e; }
+  await refreshPartFiles(project, it);
   return it;
 }
 // Delete what a part owns on CreatorSphere. A row that is already gone counts as deleted.
@@ -513,7 +537,12 @@ async function itemRoutes(req, res, m, project, id, action, url) {
   if (id && m === "POST" && (action === "publish" || action === "revert")) return json(res, 200, await itemPage(project, id, action, action === "publish" ? await readBody(req) : {}));
   if (!id && m === "GET") return json(res, 200, await itemStore.list(project));
   if (!id && m === "POST") return json(res, 201, await createItem(project, await readBody(req)));
-  if (id && m === "PATCH") { const b = await readBody(req); return json(res, 200, await itemStore.update(project, id, { ...("title" in b ? { title: b.title } : {}), ...("cs" in b ? { cs: b.cs } : {}) })); }
+  if (id && m === "PATCH") {
+    const b = await readBody(req);
+    const it = await itemStore.update(project, id, { ...("title" in b ? { title: b.title } : {}), ...("cs" in b ? { cs: b.cs } : {}) });
+    await refreshPartFiles(project, it);
+    return json(res, 200, it);
+  }
   if (id && m === "DELETE") {
     if (url.searchParams.get("confirm") !== "1") throw httpError(400, "Confirm the removal first.");
     await removeItem(project, id);

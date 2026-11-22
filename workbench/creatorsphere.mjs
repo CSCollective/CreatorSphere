@@ -441,18 +441,22 @@ export async function importArtifact({ bin, shell, cwd, url, board, repo, timeou
 const CONTRACT_HEADER = "<!-- Refreshed from site/docs/custom-page-contract.md on open. Don't edit; change the source or add notes in CLAUDE.md -->\n";
 
 // Keep CONTRACT.md in a linked project the same as the site's contract. Never throws.
+// Write CONTRACT.md into dir (never through a symlink or hard link). Returns "same", "created" or "updated".
+export async function writeContract(dir, siteDir) {
+  const text = CONTRACT_HEADER + await readContract(siteDir);
+  const file = path.join(dir, "CONTRACT.md");
+  // Never write through a symlink or a hard link (it would change a file outside the project): replace the name itself.
+  const st = await fs.lstat(file).catch(() => null);
+  if (st && (st.isSymbolicLink() || st.nlink > 1)) await fs.unlink(file);
+  const cur = await fs.readFile(file, "utf8").catch(() => null);
+  if (cur === text) return "same";
+  await fs.writeFile(file, text);
+  return cur === null ? "created" : "updated";
+}
 export async function syncContract(dir, siteDir) {
   try {
     const wb = JSON.parse(await fs.readFile(path.join(dir, ".workbench.json"), "utf8"));
     if (!wb?.creatorsphere) return "skipped";
-    const text = CONTRACT_HEADER + await readContract(siteDir);
-    const file = path.join(dir, "CONTRACT.md");
-    // Never write through a symlink or a hard link (it would change a file outside the project): replace the name itself.
-    const st = await fs.lstat(file).catch(() => null);
-    if (st && (st.isSymbolicLink() || st.nlink > 1)) await fs.unlink(file);
-    const cur = await fs.readFile(file, "utf8").catch(() => null);
-    if (cur === text) return "same";
-    await fs.writeFile(file, text);
-    return cur === null ? "created" : "updated";
+    return await writeContract(dir, siteDir);
   } catch { return "skipped"; }
 }
