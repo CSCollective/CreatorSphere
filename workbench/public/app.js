@@ -264,7 +264,6 @@ function itemBar() {
     h("b", {}, a.kind), h("span", { class: "hint" }, it.title + (it.cs ? ` · linked to the CreatorSphere ${CS_WORD[it.cs.kind]}` : CS_OF[it.type] ? " · not linked yet" : "")),
     h("span", { class: "grow" }),
     it.type === "listing" || it.type === "portfolio" ? pageButtons(it) : it.type === "demo" ? demoButtons(it) : it.type === "design" ? designButtons(it) : null,
-    it.cs && h("a", { class: "btn", href: it.cs.kind === "demo" ? "#/demos" : "#/products" }, "Manage on CreatorSphere"),
     h("button", { class: "danger", onclick: () => removePart(ui.proj, it) }, "Remove…"));
 }
 function selectApp(id) {
