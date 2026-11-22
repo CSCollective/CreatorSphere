@@ -1,0 +1,49 @@
+/* Workbench design kit: quick wireframes and mock-ups in a calm, Claude-like style.
+   Link it as <link rel="stylesheet" href="_kit/wireframe.css"> from a file in design/. No JS needed. */
+:root{
+  --bg:#faf9f5; --panel:#fff; --ink:#1f1e1d; --mute:#73726c; --line:#e3e1d9; --soft:#f0eee6;
+  --accent:#c96442; --accent-ink:#fff; --ok:#3f7d58; --warn:#b7791f; --bad:#b3402e;
+  --r:12px; --gap:16px; --font:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; --serif:ui-serif,Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font)}
+h1,h2,h3{font-family:var(--serif);font-weight:500;line-height:1.15;margin:0 0 .4em;letter-spacing:-.01em}
+h1{font-size:32px}h2{font-size:22px}h3{font-size:17px}
+p{margin:0 0 .8em}.muted{color:var(--mute)}.small{font-size:13px}
+/* device frames: wrap a screen in .wf-phone, .wf-tablet or .wf-desktop, centred on a page */
+.wf-stage{display:flex;flex-wrap:wrap;gap:32px;justify-content:center;align-items:flex-start;padding:32px}
+.wf-label{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute);text-align:center;margin:0 0 8px}
+.wf-phone,.wf-tablet,.wf-desktop{background:var(--panel);border:1px solid var(--line);box-shadow:0 1px 2px rgba(0,0,0,.04),0 12px 32px rgba(0,0,0,.08);overflow:hidden;position:relative}
+.wf-phone{width:375px;min-height:720px;border-radius:36px;border:8px solid #1f1e1d}
+.wf-tablet{width:768px;min-height:640px;border-radius:24px;border:8px solid #1f1e1d}
+.wf-desktop{width:1100px;max-width:100%;min-height:640px;border-radius:12px}
+.wf-desktop::before{content:"";display:block;height:34px;background:var(--soft);border-bottom:1px solid var(--line)}
+/* layout */
+.wf-screen{padding:20px;display:flex;flex-direction:column;gap:var(--gap)}
+.wf-row{display:flex;gap:var(--gap);align-items:center}.wf-col{display:flex;flex-direction:column;gap:var(--gap)}
+.wf-grid{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.wf-grow{flex:1}.wf-center{text-align:center;justify-content:center}.wf-gap-s{gap:8px}.wf-gap-l{gap:28px}
+/* bars */
+.wf-nav{display:flex;align-items:center;gap:12px;padding:12px 20px;border-bottom:1px solid var(--line);background:var(--panel)}
+.wf-nav b{font-family:var(--serif);font-size:18px}.wf-nav a{color:var(--mute);text-decoration:none;font-size:14px}
+.wf-tabbar{display:flex;justify-content:space-around;padding:10px 0;border-top:1px solid var(--line);background:var(--panel);position:absolute;left:0;right:0;bottom:0}
+.wf-tabbar span{font-size:11px;color:var(--mute);text-align:center}.wf-tabbar .on{color:var(--accent)}
+/* content */
+.wf-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px}
+.wf-hero{background:var(--soft);border-radius:var(--r);padding:32px 24px}
+.wf-list>*{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.wf-img{background:repeating-linear-gradient(45deg,var(--soft),var(--soft) 10px,#e9e6dc 10px,#e9e6dc 20px);border:1px dashed #cfccc0;border-radius:8px;min-height:120px;display:flex;align-items:center;justify-content:center;color:var(--mute);font-size:12px}
+.wf-avatar{width:36px;height:36px;border-radius:50%;background:var(--soft);border:1px solid var(--line);flex:none}
+.wf-line{height:10px;border-radius:5px;background:var(--soft);margin:6px 0}.wf-line.s{width:40%}.wf-line.m{width:70%}
+.wf-tag{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--soft);font-size:12px}
+.wf-tag.ok{background:#e4f0e8;color:var(--ok)}.wf-tag.warn{background:#f7ecd5;color:var(--warn)}.wf-tag.bad{background:#f6e0db;color:var(--bad)}
+/* controls */
+.wf-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:10px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:500 14px var(--font);cursor:pointer}
+.wf-btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.wf-btn.ghost{background:transparent}.wf-btn.block{width:100%}
+.wf-input,.wf-select,.wf-textarea{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:inherit;color:var(--ink)}
+.wf-field{display:flex;flex-direction:column;gap:6px}.wf-field label{font-size:13px;color:var(--mute)}
+.wf-toggle{width:40px;height:24px;border-radius:99px;background:var(--line);position:relative;flex:none}.wf-toggle::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff}.wf-toggle.on{background:var(--accent)}.wf-toggle.on::after{left:19px}
+/* notes: point at things in a wireframe */
+.wf-note{background:#fff7cf;border:1px solid #ead88a;border-radius:8px;padding:6px 10px;font-size:12px;color:#6b5a14;max-width:240px}
+.wf-pin{display:inline-flex;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px;align-items:center;justify-content:center}
+@media (max-width:480px){.wf-phone,.wf-tablet{width:100%;border-radius:0;border-width:0}}

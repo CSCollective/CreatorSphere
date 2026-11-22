@@ -27,6 +27,7 @@ const HOST = "127.0.0.1"; // never expose this beyond your own machine
 const HOME = path.join(os.homedir(), "ClaudeWorkbench");
 const ROOT = process.env.WORKBENCH_PROJECTS || path.join(HOME, "projects");
 const CONFIG = path.join(HOME, "config.json");
+const DESIGN_KIT = path.join(path.dirname(fileURLToPath(import.meta.url)), "design-system");
 const UPLOADS = path.join(HOME, "uploads"); // files attached in chats live here, outside every project
 const itemStore = createItemStore(path.join(HOME, "items.json"));
 const PUBLIC = path.join(path.dirname(fileURLToPath(import.meta.url)), "public");
@@ -1118,12 +1119,23 @@ process.on("exit", () => { for (const p of previews.values()) killTree(p.child);
 for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
 
 // ---------- designs: self-contained HTML files Claude writes into <project>/design ----------
+// Every design of the project, whatever part you are on: the design/ files plus each part's own page.
 async function listDesigns(project) {
-  const dir = path.join(await projectDir(project), "design");
-  if (!exists(dir)) return [];
-  const files = (await fs.readdir(dir)).filter((f) => /\.html?$/i.test(f));
-  return Promise.all(files.map(async (f) => ({ file: f, modified: (await fs.stat(path.join(dir, f))).mtimeMs })))
-    .then((a) => a.sort((x, y) => y.modified - x.modified));
+  const root = await projectDir(project), out = [];
+  const dir = path.join(root, "design");
+  if (exists(dir)) for (const f of (await fs.readdir(dir)).filter((x) => /\.html?$/i.test(x))) {
+    out.push({ file: "design/" + f, label: f, from: "design", src: `/d/${encodeURIComponent(project)}/${encodeURIComponent(f)}`, modified: (await fs.stat(path.join(dir, f))).mtimeMs });
+  }
+  const seen = new Set();
+  const add = async (rel, label, from) => {
+    const file = path.join(root, rel, "index.html");
+    if (seen.has(file) || !exists(file)) return;
+    seen.add(file);
+    out.push({ file: (rel ? rel + "/" : "") + "index.html", label, from, src: `/s/${encodeURIComponent(project)}/${(rel ? rel + "/" : "").split("/").filter(Boolean).map(encodeURIComponent).join("/")}${rel ? "/" : ""}index.html`, modified: (await fs.stat(file)).mtimeMs });
+  };
+  for (const it of await itemStore.list(project).catch(() => [])) if (["listing", "portfolio", "demo", "website", "design", "custom"].includes(it.type)) await add(it.folder, it.title, it.type === "custom" ? it.label : ITEM_LABEL[it.type]);
+  await add("", project + " (site root)", "Site");
+  return out.sort((x, y) => y.modified - x.modified);
 }
 
 // ---------- CreatorSphere: crew PIN in the keychain, login token in creatorsphere.mjs memory only ----------
@@ -1443,6 +1455,7 @@ const server = http.createServer(async (req, res) => {
       if (a === "projects" && p && b === "apps" && m === "GET") return json(res, 200, await detectApps(p));
       if (a === "projects" && p && b === "chats") return await chatsRoutes(req, res, m, p, c, url);
       if (a === "projects" && p && b === "files" && m === "GET") return json(res, 200, c === "read" ? await readFileApi(p, url.searchParams.get("app") || "", url.searchParams.get("path")) : await listFiles(p, url.searchParams.get("app") || "", url.searchParams.get("path")));
+      if (a === "design-system" && m === "GET") return json(res, 200, { text: await fs.readFile(path.join(DESIGN_KIT, "DESIGN.md"), "utf8") });
       if (a === "projects" && p && b === "designs" && m === "GET") return json(res, 200, await listDesigns(p));
       if (a === "accounts") {
         const cfg = await loadConfig();
@@ -1499,6 +1512,11 @@ const server = http.createServer(async (req, res) => {
     }
     // Designs Claude wrote: /d/<project>/<file>. Sandboxed so a design can never reach the workbench API.
     if (parts[0] === "d" && parts[1]) {
+      const csp = "sandbox allow-scripts; default-src 'self' 'unsafe-inline' data: https:";
+      if (parts[2] === "_kit" && parts.length === 4 && /^[\w.-]+\.css$/.test(parts[3])) { // the design kit, shared by every project's designs
+        await projectDir(parts[1]);
+        return await serveFile(res, DESIGN_KIT, parts[3], { "cache-control": "no-store", "access-control-allow-origin": "*", "content-security-policy": csp });
+      }
       const dir = path.join(await projectDir(parts[1]), "design");
       return await serveFile(res, dir, parts.slice(2).join("/"), {
         "cache-control": "no-store", "access-control-allow-origin": "*",

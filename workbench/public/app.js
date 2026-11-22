@@ -1060,35 +1060,46 @@ async function openPublish(proj, app, file) {
 }
 
 async function viewDesign(main, proj) {
-  const designs = await api(`/projects/${proj.name}/designs`);
-  const brief = h("textarea", { rows: 3, placeholder: "A settings screen with a dark mode toggle, three sections, and a clean modern look" });
+  let designs = await api(`/projects/${enc(proj.name)}/designs`);
+  const brief = h("textarea", { rows: 3, placeholder: "A home screen with a search bar, three recent items and a bottom tab bar" });
   const status = h("div", { class: "hint mono" });
   const viewer = h("div", {});
-  let current = designs[0]?.file;
-  const show = (file) => { current = file; viewer.replaceChildren(file
-    ? h("div", { style: "display:flex;flex-direction:column;gap:6px" }, h("div", { class: "row" }, h("span", { class: "mono hint" }, "design/" + file), h("a", { class: "btn", style: "margin-left:auto", href: `/d/${encodeURIComponent(proj.name)}/${encodeURIComponent(file)}`, target: "_blank", rel: "noopener" }, "open in tab")),
-        h("iframe", { src: `/d/${encodeURIComponent(proj.name)}/${encodeURIComponent(file)}?t=${Date.now()}`, sandbox: "allow-scripts", title: "Design preview", style: "width:100%;height:560px;border:1px solid var(--line);border-radius:8px;background:#fff" }))
+  let cur = designs[0] || null;
+  const show = (d) => { cur = d; viewer.replaceChildren(d
+    ? h("div", { style: "display:flex;flex-direction:column;gap:6px" }, h("div", { class: "row" }, h("span", { class: "mono hint" }, d.file), h("span", { class: "chip" }, d.from), h("a", { class: "btn", style: "margin-left:auto", href: d.src, target: "_blank", rel: "noopener" }, "open in tab")),
+        h("iframe", { src: d.src + "?t=" + Date.now(), sandbox: "allow-scripts", title: "Design preview", style: "width:100%;height:60vh;min-height:420px;border:1px solid var(--line);border-radius:8px;background:#fff" }))
     : h("div", { class: "card hint", style: "text-align:center;padding:40px" }, "No designs yet. Describe one above.")); };
-  const list = h("div", { class: "row" });
-  const drawList = (ds) => list.replaceChildren(...ds.map((d) => h("button", { class: "tab" + (d.file === current ? " on" : ""), onclick: () => { show(d.file); drawList(ds); } }, d.file)));
-  const csFor = h("select", { onchange: () => store.set("csfor:" + proj.name, csFor.value) },
-    h("option", { value: "" }, "For: general"), h("option", { value: "product" }, "For: CreatorSphere listing page"), h("option", { value: "project" }, "For: CreatorSphere project page"));
-  csFor.value = store.get("csfor:" + proj.name, "");
+  const list = h("div", { class: "row", style: "flex-wrap:wrap" });
+  const drawList = () => list.replaceChildren(...designs.map((d) => h("button", { class: "tab" + (cur && d.file === cur.file ? " on" : ""), title: d.file, onclick: () => { show(d); drawList(); } }, `${d.label} · ${d.from}`)));
+  // What to make: a quick wireframe by default (the workbench's own design kit), a mock-up, or a CreatorSphere page that must follow the contract.
+  const kindSel = h("select", { onchange: () => store.set("dkind:" + proj.name, kindSel.value) },
+    h("option", { value: "wireframe" }, "Wireframe"), h("option", { value: "mockup" }, "Mock-up"),
+    h("option", { value: "product" }, "CreatorSphere listing page"), h("option", { value: "project" }, "CreatorSphere project page"));
+  kindSel.value = store.get("dkind:" + proj.name, "wireframe");
+  const deviceSel = h("select", { onchange: () => store.set("ddev:" + proj.name, deviceSel.value) },
+    h("option", { value: "phone" }, "Phone"), h("option", { value: "desktop" }, "Desktop"), h("option", { value: "tablet" }, "Tablet"), h("option", { value: "phone and desktop" }, "Phone + desktop"));
+  deviceSel.value = store.get("ddev:" + proj.name, "phone");
   const makeIt = guard(async () => {
     const text = brief.value.trim(); if (!text) return;
-    const kind = csFor.value;
+    const kind = kindSel.value;
     const slug = text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "design";
-    let prompt = `Design request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html (inline CSS and JS, no build step, no external scripts; Google Fonts links are fine). Make it responsive, polished and accessible, using realistic content. Create only that file and change nothing else.`;
-    if (kind) {
+    // The other parts' pages are listed by path so Claude can open one that the new design has to match (a few lines, not their contents).
+    const others = designs.slice(0, 8).map((d) => `- ${d.label} (${d.from}): ${d.file}`).join("\n");
+    const known = others ? `\n\nExisting designs and pages in this project (read one with your Read tool if the new design must match it):\n${others}` : "";
+    let prompt;
+    if (kind === "product" || kind === "project") {
       const { text: contract } = await api("/creatorsphere/contract");
-      prompt = `${contract}\n\n---\nDesign request: ${text}\n\nWrite ONE self-contained HTML file at design/${slug}.html that follows the contract above for a CreatorSphere ${kind === "product" ? "listing" : "project"} page. Create only that file and change nothing else.`;
+      prompt = `${contract}\n\n---\nDesign request: ${text}${known}\n\nWrite ONE self-contained HTML file at design/${slug}.html that follows the contract above for a CreatorSphere ${kind === "product" ? "listing" : "project"} page. Create only that file and change nothing else.`;
+    } else {
+      const { text: kit } = await api("/design-system");
+      prompt = `${kit}\n\n---\nDesign request (${kind === "mockup" ? "Mock-up" : "Wireframe"}, ${deviceSel.value}): ${text}${known}\n\nWrite the file design/${slug}.html (create the design folder if needed). Create only that file and change nothing else.`;
     }
     status.textContent = "Claude is designing…";
-    await streamChat(proj.name, prompt,
-      { mode: "acceptEdits", job: "design", session: false, app: "", onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
-    const ds = await api(`/projects/${proj.name}/designs`);
-    status.textContent = ds.length ? "Done." + (kind ? ` Publish it to the ${kind} from "publish to CreatorSphere".` : "") : "Claude did not create a file. Try again.";
-    if (ds.length) { show(ds[0].file); drawList(ds); }
+    await streamChat(proj.name, prompt, { mode: "acceptEdits", job: "design", session: false, app: "", onText: (t) => (status.textContent = t.trim().slice(0, 160)) });
+    designs = await api(`/projects/${enc(proj.name)}/designs`);
+    const made = designs.find((d) => d.file === `design/${slug}.html` || d.file === `${slug}.html`) || designs[0];
+    status.textContent = designs.length ? "Done." + (kind === "product" || kind === "project" ? ` Publish it to the ${kind} from "publish to CreatorSphere".` : "") : "Claude did not create a file. Try again.";
+    if (designs.length) { show(made); drawList(); }
   });
   const embedIn = h("input", { placeholder: "paste a published design's embed link or <iframe> code" });
   const embedBox = h("div", {});
@@ -1102,23 +1113,20 @@ async function viewDesign(main, proj) {
   const body = h("div", { style: "display:flex;flex-direction:column;gap:12px" });
   const tabs = h("div", { class: "tabs" });
   const drawTabs = () => {
-    tabs.replaceChildren(...[["mine", "designs for this project"], ["embed", "paste an embed link"], ["editor", "Claude Design editor"]].map(([k, t]) => h("button", { class: "tab" + (k === tab ? " on" : ""), onclick: () => { tab = k; drawTabs(); } }, t)));
-    body.replaceChildren(tab === "mine" ? h("div", { style: "display:flex;flex-direction:column;gap:12px" }, list, viewer)
-      : tab === "embed" ? h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("div", { class: "row" }, h("div", { class: "grow" }, embedIn), h("button", { class: "go", onclick: embedGo }, "show")), embedBox)
-      : h("div", { class: "card", style: "display:flex;flex-direction:column;gap:10px" }, h("b", {}, "The full Claude Design editor opens in its own window"),
-          h("p", { class: "hint" }, "claude.ai doesn't allow its editor to be shown inside another page, so the workbench can't frame it. Open it beside the workbench, then bring finished designs back as files or published links."),
-          h("div", { class: "row" }, h("button", { class: "go", onclick: () => window.open("https://claude.ai/design", "claude-design", "popup,width=1100,height=900") }, "open side window"), h("a", { class: "btn", href: "https://claude.ai/design", target: "_blank", rel: "noopener" }, "new tab"))));
+    tabs.replaceChildren(...[["mine", "all designs in this project"], ["embed", "paste an embed link"]].map(([k, t]) => h("button", { class: "tab" + (k === tab ? " on" : ""), onclick: () => { tab = k; drawTabs(); } }, t)));
+    body.replaceChildren(tab === "mine" ? h("div", { style: "display:flex;flex-direction:column;gap:12px" }, h("p", { class: "hint" }, "Every design and page from every part of this project shows here, so you can see them from whichever part you are on."), list, viewer)
+      : h("div", { style: "display:flex;flex-direction:column;gap:10px" }, h("div", { class: "row" }, h("div", { class: "grow" }, embedIn), h("button", { class: "go", onclick: embedGo }, "show")), embedBox));
   };
-  show(current); drawList(designs); drawTabs();
+  show(cur); drawList(); drawTabs();
   main.append(topbar(proj, "Design"), h("div", { class: "pad" },
     h("div", { class: "card", style: "border-color:var(--green);display:flex;flex-direction:column;gap:10px" }, h("div", { class: "lbl", style: "margin-top:0" }, "Ask Claude to design it"), brief,
-      h("div", { class: "row" }, h("span", { class: "hint grow" }, "Saved privately as an HTML file in the project's design folder."), csFor, h("button", { class: "go", onclick: makeIt }, "✦ design it")), status),
+      h("div", { class: "row" }, h("span", { class: "hint grow" }, "Saved as an HTML file in the project's design folder. Wireframes use the workbench design kit."), kindSel, deviceSel, h("button", { class: "go", onclick: makeIt }, "✦ design it")), status),
     tabs, body,
     h("div", { class: "card" }, h("div", { class: "lbl", style: "margin-top:0" }, "Use a design in the app"),
       h("p", { class: "hint" }, "Happy with one? Ask Claude to turn it into a real screen."),
       h("div", { class: "row" },
-        h("button", { class: "ai", onclick: () => { draft(proj.name, `Convert design/${current || "the latest design"} into a real screen in this project using its existing stack and conventions.`); } }, "✦ convert to a screen in chat"),
-        h("button", { onclick: () => (current ? openPublish(proj, "", "design/" + current) : toast("Make or pick a design first.")) }, "publish to CreatorSphere")))));
+        h("button", { class: "ai", onclick: () => { draft(proj.name, `Convert ${cur ? cur.file : "the latest design"} into a real screen in this project using its existing stack and conventions.`); } }, "✦ convert to a screen in chat"),
+        h("button", { onclick: () => (cur ? openPublish(proj, "", cur.file) : toast("Make or pick a design first.")) }, "publish to CreatorSphere")))));
 }
 
 // ---------- git ----------

@@ -115,5 +115,17 @@ try {
   await page.locator(".composer button.go").click();
   await page.waitForFunction(() => document.querySelectorAll(".achip").length === 0);
   assert.match(await page.locator(".me").last().innerText(), /use these[\s\S]*📎 brief\.pdf/);
+  // design kit: a design that links the kit renders styled inside the sandboxed preview, and the tab lists parts' pages too
+  await fs.mkdir(path.join(proj, "design"), { recursive: true });
+  await fs.writeFile(path.join(proj, "design/kit.html"), '<!doctype html><link rel="stylesheet" href="_kit/wireframe.css"><div class="wf-stage"><div class="wf-phone"><div class="wf-screen"><h1>Hi</h1><button class="wf-btn primary">Go</button></div></div></div>');
+  await page.goto(BASE + "/#/p/Music"); await page.waitForSelector(".wtabs");
+  await page.locator(".wtabs button.tab", { hasText: "Design" }).click();
+  await page.waitForSelector("iframe[title='Design preview']");
+  assert.ok((await page.locator(".wbody button.tab").allInnerTexts()).some((t) => /kit\.html · design/i.test(t)), "design file is listed");
+  await page.locator(".wbody button.tab", { hasText: "kit.html" }).click();
+  const fr = page.frameLocator("iframe[title='Design preview']");
+  await fr.locator("h1").waitFor();
+  assert.equal(await fr.locator("body").evaluate((e) => getComputedStyle(e).backgroundColor), "rgb(250, 249, 245)", "the kit stylesheet applied");
+  assert.equal(await fr.locator(".wf-btn.primary").evaluate((e) => getComputedStyle(e).backgroundColor), "rgb(201, 100, 66)");
   console.log("parts UI ok");
 } finally { await browser.close(); srv.kill(); await fake.close?.(); await fs.rm(home, { recursive: true, force: true }); }

@@ -180,3 +180,28 @@ test("the shop's static files are served, but not its tests, docs or dotfiles", 
   assert.equal((await get("/cs/site/.env")).status, 403);
   assert.equal((await get("/cs/site/..%2Fsecret")).status >= 400, true);
 });
+
+test("design kit: guide text, shared stylesheet, nothing else leaks", async () => {
+  const g = await (await get("/api/design-system")).json();
+  assert.match(g.text, /_kit\/wireframe\.css/);
+  const css = await get("/d/Music/_kit/wireframe.css");
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get("content-type"), /css/);
+  assert.match(await css.text(), /--accent/);
+  assert.equal((await get("/d/Music/_kit/DESIGN.md")).status, 404);
+  assert.equal((await get("/d/Music/_kit/..%2Fserver.mjs")).status >= 400, true);
+  assert.equal((await get("/d/Nope/_kit/wireframe.css")).status, 404);
+});
+
+test("the Design tab lists the design folder and every part's page, from any part", async () => {
+  await fs.mkdir(path.join(proj, "design"), { recursive: true });
+  await fs.writeFile(path.join(proj, "design/wire-home.html"), "<p>wire</p>");
+  const it = await fresh("Design List A", { kind: "product", id: "p1" });
+  const list = await (await get("/api/projects/Music/designs")).json();
+  const d = list.find((x) => x.file === "design/wire-home.html");
+  assert.deepEqual([d.label, d.from, d.src], ["wire-home.html", "design", "/d/Music/wire-home.html"]);
+  const part = list.find((x) => x.file === it.folder + "/index.html");
+  assert.deepEqual([part.label, part.from], ["Design List A", "Product Listing"]);
+  assert.equal(part.src, "/s/Music/" + it.folder + "/index.html");
+  assert.equal((await get(part.src)).status, 200);
+});
