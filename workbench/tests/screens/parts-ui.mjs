@@ -50,6 +50,7 @@ try {
   await page.locator(".gutter").dblclick(); assert.ok(Math.abs((await chatW()) - w0) < 3, "double-click resets");
   // full screen
   await page.locator(".wbody button.tab", { hasText: "Preview" }).click().catch(() => {});
+  assert.match(await page.locator("a", { hasText: "open in tab" }).getAttribute("href"), /\/cs-frame\.html\?p=Music&f=creatorsphere%2F|\/cs-frame\.html\?p=Music&f=creatorsphere\//, "open in tab opens the shop preview");
   await page.locator("button", { hasText: "full screen" }).click();
   await page.waitForFunction(() => document.fullscreenElement && document.fullscreenElement.matches("iframe.frame"));
   await page.evaluate(() => document.exitFullscreen());

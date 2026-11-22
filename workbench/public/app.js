@@ -823,7 +823,10 @@ function previewPane(proj, toAndroid) {
   const drawDevs = () => devs.replaceChildren(frameFor() && h("button", { class: "tab" + (shop ? " on" : ""), title: "Show the page inside the real CreatorSphere shop frame", onclick: () => { shop = !shop; store.set("shop", shop ? "1" : "0"); drawDevs(); drawFrame(); } }, "shop frame"), ...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
     device !== "desktop" && h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate"));
   let linksLoaded = false; // a linked project must not flash its raw page before the shop frame is known
+  // "open in tab" opens what the frame shows: the shop around the page when there is one, else the dev server.
+  const syncOpen = () => { const sh = shopUrl(), u = sh ? new URL(sh, location.href).href : url; openTab.style.display = u ? "" : "none"; if (u) openTab.href = u; };
   const drawFrame = () => {
+    syncOpen();
     if (!linksLoaded) return;
     frameWrap.replaceChildren(url || shopUrl()
       ? h("iframe", { class: "frame " + device + (landscape && device !== "desktop" ? " land" : ""), src: shopUrl() || url, title: "Live preview" })
@@ -838,7 +841,7 @@ function previewPane(proj, toAndroid) {
     log.scrollTop = log.scrollHeight;
     startBtn.disabled = s.running; stopBtn.disabled = !s.running;
     startBtn.textContent = s.error ? "retry" : "start preview";
-    openTab.style.display = url ? "" : "none"; if (url) openTab.href = url;
+    syncOpen();
     errBox.style.display = s.error ? "" : "none";
     errBox.replaceChildren();
     if (s.error) {
