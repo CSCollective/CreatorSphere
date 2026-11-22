@@ -21,7 +21,7 @@ before(async () => {
   fake = await startFake();
   home = await fs.mkdtemp(path.join(os.tmpdir(), "wb-lf-"));
   site = await fs.mkdtemp(path.join(os.tmpdir(), "site-lf-"));
-  await fs.mkdir(path.join(site, "docs")); await fs.writeFile(path.join(site, "support.js"), ""); await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "c\n");
+  await fs.mkdir(path.join(site, "docs")); await fs.writeFile(path.join(site, "support.js"), "/*shop*/"); await fs.writeFile(path.join(site, "index.html"), "<!doctype html><html><head><title>Shop</title></head><body>shop</body></html>"); await fs.mkdir(path.join(site, "tests")); await fs.writeFile(path.join(site, "tests/x.js"), "x"); await fs.writeFile(path.join(site, "docs/custom-page-contract.md"), "c\n");
   proj = await fs.mkdtemp(path.join(os.tmpdir(), "wb-lfp-"));
   await fs.writeFile(path.join(proj, "package.json"), "{}");
   srv = spawn(process.execPath, ["server.mjs"], { cwd: WB, env: { ...process.env, PORT: String(PORT), HOME: home, CREATORSPHERE_URL: fake.url, WORKBENCH_SECRETS: "file" }, stdio: "ignore" });
@@ -150,4 +150,33 @@ test("a portfolio part gets a project starter, CONTRACT.md and PORTFOLIO.md", as
   assert.match(await fs.readFile(path.join(dir, "index.html"), "utf8"), /CreatorSphere\.project\.title/);
   await fs.access(path.join(dir, "CONTRACT.md"));
   assert.match(await fs.readFile(path.join(dir, "PORTFOLIO.md"), "utf8"), /# Case[\s\S]*Acme/);
+});
+
+const get = (p) => fetch(BASE + p);
+test("shop preview wraps the local page in the site's own index.html, sandboxed", async () => {
+  const it = await listing(); await page(it, '<h1>Mine</h1><script>var x="</script>";</script>');
+  const r = await get(`/cs/site/preview?p=Music&f=${encodeURIComponent(it.folder + "/index.html")}&kind=product&id=p1`);
+  assert.equal(r.status, 200);
+  assert.match(r.headers.get("content-security-policy"), /^sandbox allow-scripts/);
+  assert.doesNotMatch(r.headers.get("content-security-policy"), /allow-same-origin/);
+  const t = await r.text();
+  assert.match(t, /<head><base href="\/cs\/site\/">/);
+  assert.match(t, /u003ch1>Mine/);
+  assert.match(t, /vnd\\\.pgrst\\\.object/, "regex dots stay escaped in the injected script");
+  assert.doesNotMatch(t, /<\/script>";/, "page text cannot close the injected script");
+  assert.match(t, /shop<\/body>/);
+});
+
+test("shop preview refuses paths outside the project and missing files", async () => {
+  assert.equal((await get("/cs/site/preview?p=Music&f=..%2F..%2Fetc%2Fpasswd&kind=product&id=p1")).status, 403);
+  assert.equal((await get("/cs/site/preview?p=Music&f=nope.html&kind=product&id=p1")).status, 404);
+  assert.equal((await get("/cs/site/preview?p=Nope&f=index.html&kind=product&id=p1")).status, 404);
+});
+
+test("the shop's static files are served, but not its tests, docs or dotfiles", async () => {
+  assert.equal(await (await get("/cs/site/support.js")).text(), "/*shop*/");
+  assert.equal((await get("/cs/site/tests/x.js")).status, 404);
+  assert.equal((await get("/cs/site/docs/custom-page-contract.md")).status, 404);
+  assert.equal((await get("/cs/site/.env")).status, 403);
+  assert.equal((await get("/cs/site/..%2Fsecret")).status >= 400, true);
 });

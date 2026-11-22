@@ -3,20 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shop frame</title>
+<title>Shop preview</title>
 <style>
-body{margin:0;font:13px/1.4 system-ui,sans-serif;background:#f4f3ef;color:#111}
-#st{padding:6px 12px;font:500 12px/1.4 ui-monospace,monospace;background:#fff;border-bottom:2px solid #111;position:sticky;top:0;z-index:2}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;font:13px/1.4 system-ui,sans-serif;background:#f4f3ef;color:#111}
+#st{flex:none;padding:6px 12px;font:500 12px/1.4 ui-monospace,monospace;background:#fff;border-bottom:2px solid #111}
 #st.err{color:#b00020}
-iframe{display:block;width:100%;border:0;background:#fff;height:200px}
-#bar{display:none;position:sticky;bottom:0;padding:12px;background:#111;color:#f4f3ef;font-weight:700;letter-spacing:.04em}
+iframe{flex:1;min-height:0;width:100%;border:0;background:#fff}
 </style>
 </head>
 <body>
-<div id="st">Loading…</div>
-<div id="host"></div>
-<div id="bar"></div>
-<script src="/cs/demo-frame.js"></script>
+<div id="st">Loading the shop…</div>
+<iframe id="shop" title="CreatorSphere shop"></iframe>
 <script src="cs-frame.js"></script>
 </body>
 </html>

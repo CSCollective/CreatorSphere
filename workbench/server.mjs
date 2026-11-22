@@ -1321,6 +1321,31 @@ async function androidRoutes(req, res, m, project, action, app) {
 }
 
 // ---------- routing ----------
+// Read a file of a project for the shop preview, with the same limits as /s/.
+async function readProjectFile(project, rel) {
+  const base = await projectDir(String(project || ""));
+  const file = path.resolve(base, String(rel || ""));
+  if (!file.startsWith(base + path.sep) || path.relative(base, file).split(path.sep).some((x) => x.startsWith(".") || x === "node_modules") || SECRET_RE.test(path.basename(file))) throw httpError(403, "Forbidden");
+  const rb = await fs.realpath(base), rt = await fs.realpath(file).catch(() => { throw httpError(404, "That page doesn't exist yet."); });
+  if (!rt.startsWith(rb + path.sep)) throw httpError(403, "Forbidden");
+  return fs.readFile(rt, "utf8");
+}
+// Runs before the shop's own scripts: answers the shop's request for this row's custom page with the local file,
+// then opens that product or project once the shop has loaded its data.
+function shopPreviewScript(html, kind, id) {
+  const j = (v) => JSON.stringify(v).replace(/</g, "\\u003c");
+  return `<script>(function(){var H=${j(html)},K=${j(kind)},ID=${j(id)},T=K==="product"?"products":"projects";
+var f0=window.fetch;window.fetch=function(i,o){try{var u=typeof i==="string"?i:(i&&i.url)||String(i);
+if(u.indexOf("/rest/v1/"+T+"?")>-1&&u.indexOf("select=custom_html")>-1&&u.indexOf("id=eq."+encodeURIComponent(ID))>-1){
+var h=(o&&o.headers)||(i&&i.headers)||{},a=typeof h.get==="function"?h.get("accept"):(h.Accept||h.accept||"");var r={custom_html:H};
+return Promise.resolve(new Response(JSON.stringify(/vnd\\.pgrst\\.object/.test(a||"")?r:[r]),{status:200,headers:{"content-type":"application/json"}}));}}catch(e){}
+return f0.apply(this,arguments);};
+function logic(){var els=document.querySelectorAll("body *");for(var n=0;n<els.length&&n<300;n++){var k=Object.keys(els[n]).find(function(x){return x.indexOf("__reactFiber$")===0});if(!k)continue;
+for(var f=els[n][k];f;f=f.return){var L=f.stateNode&&f.stateNode.logic;if(L&&L.viewProduct)return L;}}return null;}
+var tries=0,t=setInterval(function(){tries++;var L=logic(),st=L&&L.state&&L.state.data;
+if(st==="ok"){clearInterval(t);K==="product"?L.viewProduct(ID):L.viewProject(ID);parent.postMessage({csPreview:"open"},"*");}
+else if(st==="fail"||tries>100){clearInterval(t);parent.postMessage({csPreview:"fail"},"*");}},300);})();</script>`;
+}
 async function serveFile(res, base, rel, extraHeaders = {}) {
   const file = path.resolve(base, rel);
   if (file !== base && !file.startsWith(base + path.sep)) throw httpError(403, "Forbidden");
@@ -1429,6 +1454,22 @@ const server = http.createServer(async (req, res) => {
       const dir = await projectDir(parts[1]);
       // Sandboxed (opaque origin) so a project's own page can never call the workbench API.
       return await serveFile(res, dir, parts.slice(2).join("/"), { "cache-control": "no-store", "access-control-allow-origin": "*", "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads" });
+    }
+    // The real shop around a page being designed: /cs/site/preview?p=&f=&kind=&id= is the site's own index.html with the
+    // page swapped in; /cs/site/<file> is the site's static files. Sandboxed (opaque origin): the shop's scripts can't reach the workbench API.
+    if (m === "GET" && parts[0] === "cs" && parts[1] === "site") {
+      const dir = await siteDir();
+      const sandbox = { "cache-control": "no-store", "access-control-allow-origin": "*", "content-security-policy": "sandbox allow-scripts allow-popups allow-forms" };
+      const rel = parts.slice(2).join("/");
+      if (rel === "preview") {
+        const html = await readProjectFile(url.searchParams.get("p"), url.searchParams.get("f"));
+        let page; try { page = await fs.readFile(path.join(dir, "index.html"), "utf8"); } catch { throw httpError(404, `Can't find index.html in ${dir}. Set the CreatorSphere site folder in Settings.`); }
+        const kind = url.searchParams.get("kind") === "project" ? "project" : "product";
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8", ...sandbox });
+        return res.end(page.replace(/<head[^>]*>/i, (h) => h + '<base href="/cs/site/">' + shopPreviewScript(html, kind, url.searchParams.get("id") || "")));
+      }
+      if (!rel || /^(tests|docs|supabase)(\/|$)/.test(rel) || /\.dc\.html$/i.test(rel)) throw httpError(404, "Not found");
+      return await serveFile(res, dir, rel, sandbox);
     }
     // The shop's own frame runtime, for the shop-frame preview (public/cs-frame.html).
     if (m === "GET" && parts[0] === "cs" && parts[1] === "demo-frame.js" && !parts[2]) {
