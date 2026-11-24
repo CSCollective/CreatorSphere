@@ -1167,6 +1167,7 @@ input,textarea,select,button{font-family:inherit}
     <span>© 2026 Creator Sphere Collective</span>
     <div style="display:flex;align-items:flex-end;gap:clamp(16px,3vw,40px)">
       <span>hello@creatorsphere.co</span>
+      <a href="client.html" style="color:#f4f3ef;text-decoration:none;border:2px solid #f4f3ef;padding:10px 14px">Client login</a>
       <div class="cs-door" role="button" tabIndex="0" aria-label="Crew back door" onClick="{{ goDoor }}" onKeyDown="{{ doorKey }}">
         <span class="cs-door-label"><span>{{ doorLabel }}</span><span style="font-size:10px;color:#55534e">Crew only</span></span>
         <span class="cs-door-frame"><span class="cs-door-sign">CREW</span><span class="cs-door-leaf"><span class="cs-door-knob"></span></span></span>
@@ -1546,7 +1547,6 @@ class Component extends DCLogic {
     this.setItem(list, key, { html, pageRev: l.pageRev + 1, pageOk:false, marks:null, msg:'', confirm:false, dirty:true }); }
   async pickPage(list, key, file){
     if (!/\.html?$/i.test(file.name)) return this.setItem(list, key, { msg:'Pick a single .html file.' });
-    if (file.size > window.CSDemo.MAX_PAGE_BYTES) return this.setItem(list, key, { msg:'Custom page is over 200 KB.' });
     this.setPage(list, key, await file.text());
   }
   async copyPrompt(list, key){
@@ -1637,7 +1637,7 @@ class Component extends DCLogic {
       const missing = [l.marks && !l.marks.cart && 'data-cs="add-to-cart"', l.marks && !l.marks.price && 'data-cs="price"'].filter(Boolean);
       return { set, others, fld: k => ({ value:l[k], set: e => set({ [k]:e.target.value }) }), base:{ open, msg:l.msg,
         page:{ value:l.html, set: e => this.setPage(list, l.key, e.target.value), pick: e => { const f = e.target.files[0]; e.target.value = ''; if (f) this.pickPage(list, l.key, f); }, clear: () => this.setPage(list, l.key, '') },
-        hasPage: !!l.html, pageOn: !!l.html && !this.state.gone[list + ':' + l.key], pageLeft: !!l.html && !!this.state.gone[list + ':' + l.key], pageSize: Math.ceil(new Blob([l.html]).size / 1024) + ' / 200 KB', pageFrame: list + ':' + l.key,
+        hasPage: !!l.html, pageOn: !!l.html && !this.state.gone[list + ':' + l.key], pageLeft: !!l.html && !!this.state.gone[list + ':' + l.key], pageSize: Math.ceil(new Blob([l.html]).size / 1024) + ' KB', pageFrame: list + ':' + l.key,
         pageDoc: l.html ? window.CSDemo.page(l.html, { kind: list === 'listings' ? 'product' : 'project', data:previewData, rev:l.pageRev, tok:this.tokFor(list + ':' + l.key) }) : '',
         pageStatus: !l.html ? '' : !l.pageOk ? 'Loading preview…' : list === 'listings' && missing.length ? 'Preview loaded, but missing ' + missing.join(' and ') : 'Preview ready ✓',
         copyPrompt: () => this.copyPrompt(list, l.key),

@@ -58,13 +58,10 @@ test("publish without a link says to link first", async () => {
   assert.equal(saves().length, 0);
 });
 
-test("over 200 KB and empty pages are refused without a save", async () => {
+test("empty pages are refused without a save", async () => {
   const it = await listing();
-  await page(it, "x".repeat(204801));
-  let r = await api(`/projects/Music/items/${it.id}/publish`, "POST");
-  assert.equal(r.status, 400); assert.match(r.body.error, /too big/i);
   await page(it, "  ");
-  r = await api(`/projects/Music/items/${it.id}/publish`, "POST");
+  const r = await api(`/projects/Music/items/${it.id}/publish`, "POST");
   assert.equal(r.status, 400); assert.match(r.body.error, /empty/i);
   assert.equal(saves().length, 0);
 });

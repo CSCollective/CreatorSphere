@@ -19,6 +19,7 @@ label{display:block;font:600 11px/1 'JetBrains Mono',monospace;letter-spacing:.1
 input{width:100%;padding:14px;background:#0b0b0a;color:#f4f3ef;border:2px solid #f4f3ef;border-radius:0;font:inherit;font-size:18px}
 input:focus{outline:none;border-color:oklch(0.8 0.17 95)}
 button{font:700 13px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;padding:14px 20px;border:2px solid #f4f3ef;border-radius:0;cursor:pointer;background:#0b0b0a;color:#f4f3ef}
+a.back{display:inline-block;font:700 13px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;padding:14px 20px;border:2px solid #f4f3ef;color:#f4f3ef;text-decoration:none}a.back:hover{background:#f4f3ef;color:#0b0b0a}
 button.primary{background:#f4f3ef;color:#0b0b0a;box-shadow:4px 4px 0 oklch(0.8 0.17 95)}
 button:disabled{opacity:.5;cursor:default}
 .row{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
@@ -35,6 +36,7 @@ p{line-height:1.5;color:#c9c7c0}
   <div class="brand">CreatorSphere</div>
 
   <section id="v-email" hidden>
+    <p><a class="back" href="index.html">← Back to CreatorSphere</a></p>
     <h1>Client login</h1>
     <form id="f-email">
       <label for="email">Your email</label>
@@ -47,8 +49,8 @@ p{line-height:1.5;color:#c9c7c0}
     <h1>Check your email</h1>
     <p id="sent"></p>
     <form id="f-code">
-      <label for="code">6-digit code</label>
-      <input id="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" required>
+      <label for="code">8-digit code</label>
+      <input id="code" inputmode="numeric" maxlength="8" autocomplete="one-time-code" required>
       <div class="row">
         <button class="primary" type="submit">Log in</button>
         <button type="button" id="other">Use a different email</button>
@@ -60,7 +62,7 @@ p{line-height:1.5;color:#c9c7c0}
     <h1>Your demos</h1>
     <div id="list"></div>
     <p id="empty" hidden></p>
-    <div class="row"><button type="button" id="logout">Log out</button></div>
+    <div class="row"><a class="back" href="index.html">← Back to CreatorSphere</a><button type="button" id="logout">Log out</button></div>
   </section>
 
   <p id="msg" role="status"></p>

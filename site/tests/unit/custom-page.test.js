@@ -67,4 +67,3 @@ test('frameHeight clamps', () => {
   assert.deepEqual([CSDemo.frameHeight(50), CSDemo.frameHeight(1e9), CSDemo.frameHeight('abc'), CSDemo.frameHeight(812.4)], [200, 6000, 200, 812]);
 });
 
-test('MAX_PAGE_BYTES matches the SQL cap', () => assert.equal(CSDemo.MAX_PAGE_BYTES, 204800));

@@ -6,7 +6,7 @@ const doc = readFileSync(new URL('../../docs/custom-page-contract.md', import.me
 
 test('contract names every API, marker and limit', () => {
   for (const s of ['data-cs="add-to-cart"', 'data-cs="price"', 'addToCart', 'openCart', 'onCartChange',
-                   "connect-src 'none'", "form-action 'none'", 'This page tried to leave the shop.', '200 KB', '6000', 'emhtpgfgmtbmscwvpzqq.supabase.co', 'data-qty'])
+                   "connect-src 'none'", "form-action 'none'", 'This page tried to leave the shop.', '6000', 'emhtpgfgmtbmscwvpzqq.supabase.co', 'data-qty'])
     assert.ok(doc.includes(s), s);
   assert.doesNotMatch(doc, /claude\.ai/);
 });

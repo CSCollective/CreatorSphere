@@ -16,7 +16,6 @@ const save = (who, data, id = null, publish = false) =>
   rpc(db, 'crew_save_product', { p_token: who.token, p_id: id, p_data: data, p_publish: publish });
 const saveProj = (who, data, id = null) =>
   rpc(db, 'crew_save_project', { p_token: who.token, p_id: id, p_data: data, p_publish: false });
-const TOO_BIG = ['invalid', 'Custom page is too big (200 KB max).'];
 
 test('service category is accepted', async () => {
   const r = await save(ana, draft({ cat: 'service' }));
@@ -50,25 +49,6 @@ test('single-quoted markers pass; unquoted ones are refused (fix round 1: quotes
   assert.equal((await save(ana, draft({ custom_html: '<b data-cs="price"></b><button data-cs=add-to-cart>Buy</button>' }))).error, 'invalid');
 });
 
-test('page over 200 KB is refused', async () => {
-  const r = await save(ana, draft({ custom_html: PAGE + 'x'.repeat(204800) }));
-  assert.deepEqual([r.error, r.message], TOO_BIG);
-});
-
-test('page of exactly 204800 bytes is accepted', async () => {
-  const html = PAGE + '<!--' + ' '.repeat(204800 - PAGE.length - 8) + 'x-->';
-  assert.equal(Buffer.byteLength(html), 204800);
-  const r = await save(ana, draft({ custom_html: html }));
-  assert.equal(r.ok, true);
-});
-
-test('table constraint backs the cap', async () => {
-  const id = (await save(ana, draft())).product.id;
-  await assert.rejects(db.query(`update public.products set custom_html = repeat('x', 204801) where id = $1`, [id]), /products_custom_html_size/);
-  const pid = (await saveProj(ana, { title: 'Cap' })).project.id;
-  await assert.rejects(db.query(`update public.projects set custom_html = repeat('x', 204801) where id = $1`, [pid]), /projects_custom_html_size/);
-});
-
 test('missing custom_html key keeps the page', async () => {
   const id = (await save(ana, draft({ custom_html: PAGE }))).product.id;
   const r = await save(ana, draft(), id);
@@ -94,11 +74,11 @@ test("non-maker can't edit the custom page", async () => {
   assert.equal((await save(cat, draft({ custom_html: PAGE }), id)).error, 'forbidden');
 });
 
-test('project page needs no markers and is capped', async () => {
+test('project page needs no markers', async () => {
   const r = await saveProj(ana, { title: 'Loop', custom_html: '<p>x</p>' });
   assert.equal(r.ok, true); assert.equal(r.project.custom_html, '<p>x</p>');
-  const big = await saveProj(ana, { title: 'Loop', custom_html: 'x'.repeat(204801) });
-  assert.deepEqual([big.error, big.message], TOO_BIG);
+  const big = await saveProj(ana, { title: 'Loop', custom_html: 'x'.repeat(5000000) });
+  assert.equal(big.ok, true);
 });
 
 test('project co-maker edit and missing-key keep', async () => {

@@ -17,6 +17,7 @@ a{color:#f4f3ef;text-decoration:none}a:hover{color:oklch(0.8 0.17 95)}
 .bar{height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
 .bar .brand{color:oklch(0.8 0.17 95)}
 .bar #title{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.bar a.back{padding:6px 10px;border:2px solid #f4f3ef}.bar a.back:hover{background:#f4f3ef;color:#0b0b0a}
 .bar button{margin-left:auto;font:inherit;letter-spacing:inherit;text-transform:inherit;padding:6px 10px;border:2px solid #f4f3ef;border-radius:0;background:#0b0b0a;color:#f4f3ef;cursor:pointer}
 #demo{display:block;width:100%;height:calc(100vh - 44px);border:0;background:#fff}
 #gone{padding:48px 16px;font-size:18px}
@@ -26,7 +27,8 @@ a{color:#f4f3ef;text-decoration:none}a:hover{color:oklch(0.8 0.17 95)}
 </head>
 <body>
 <div class="bar">
-  <a class="brand" href="client.html">CreatorSphere</a>
+  <a class="back" href="client.html">← Your demos</a>
+  <a class="brand" href="index.html">CreatorSphere</a>
   <span aria-hidden="true">·</span>
   <span id="title"></span>
   <button type="button" id="logout">Log out</button>

@@ -19,7 +19,6 @@
     .replace('img-src https: data: blob:', 'img-src ' + MEDIA).replace('media-src https: data: blob:', 'media-src ' + MEDIA);
   // Custom pages get scripts only: no forms, popups or modals.
   const PAGE_SANDBOX = 'allow-scripts';
-  const MAX_PAGE_BYTES = 204800; // same cap as the SQL check in 0008
 
   // Runs inside the custom-page frame ahead of crew code. Serialized with toString,
   // so it must not use outer variables. The parent trusts nothing it sends but e.source.
@@ -93,5 +92,5 @@
   // data-cs-gone marks a frame that navigated away from its srcdoc (see index.html onFrameLoad).
   const frameOf = win => [...document.querySelectorAll('iframe[data-cs-page]')].find(f => f.contentWindow === win && !f.dataset.csGone);
 
-  window.CSDemo = { SANDBOX, PAGE_SANDBOX, CSP, PAGE_CSP, MAX_PAGE_BYTES, wrap, page, frameHeight, frameOf };
+  window.CSDemo = { SANDBOX, PAGE_SANDBOX, CSP, PAGE_CSP, wrap, page, frameHeight, frameOf };
 })();

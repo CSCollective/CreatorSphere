@@ -54,6 +54,33 @@ test('unshare removes the email', async () => {
   assert.deepEqual(r.demo.shares, []);
 });
 
+test('unshare deletes the client auth user only when no live share remains', async () => {
+  const mk = async (title) => (await rpc(db, 'crew_save_demo', { p_token: ana.token, p_id: null, p_data: { title, path: await upload(db, ana.token) } })).demo.id;
+  const a = await mk('A'), b = await mk('B');
+  await db.query(`insert into auth.users (email) values ('cli@x.com')`);
+  for (const id of [a, b]) await rpc(db, 'crew_share_demo', { p_token: ana.token, p_id: id, p_email: 'cli@x.com' });
+  await rpc(db, 'crew_unshare_demo', { p_token: ana.token, p_id: a, p_email: 'cli@x.com' });
+  assert.equal((await db.query(`select 1 from auth.users where email = 'cli@x.com'`)).rows.length, 1);
+  await rpc(db, 'crew_unshare_demo', { p_token: ana.token, p_id: b, p_email: 'cli@x.com' });
+  assert.equal((await db.query(`select 1 from auth.users where email = 'cli@x.com'`)).rows.length, 0);
+  await db.query(`insert into auth.users (email) values ('cli@x.com')`);
+  await rpc(db, 'crew_share_demo', { p_token: ana.token, p_id: a, p_email: 'cli@x.com' });
+  await rpc(db, 'crew_revoke_demo', { p_token: ana.token, p_id: a });
+  assert.equal((await db.query(`select 1 from auth.users where email = 'cli@x.com'`)).rows.length, 0);
+});
+
+test('expired demo shares are removed and the client auth user is deleted', async () => {
+  const id = (await rpc(db, 'crew_save_demo', { p_token: ana.token, p_id: null, p_data: { title: 'Exp', path: await upload(db, ana.token) } })).demo.id;
+  await db.query(`insert into auth.users (email) values ('exp@x.com')`);
+  await rpc(db, 'crew_share_demo', { p_token: ana.token, p_id: id, p_email: 'exp@x.com' });
+  await db.query('select private.purge_expired_demo_clients()');
+  assert.equal((await db.query(`select 1 from auth.users where email = 'exp@x.com'`)).rows.length, 1);
+  await db.query(`update public.demos set expires_at = now() - interval '1 minute' where id = $1`, [id]);
+  await db.query('select private.purge_expired_demo_clients()');
+  assert.equal((await db.query(`select 1 from auth.users where email = 'exp@x.com'`)).rows.length, 0);
+  assert.equal((await db.query(`select 1 from public.demo_shares where demo_id = $1`, [id])).rows.length, 0);
+});
+
 test('revoke nulls the path and blocks later save and share', async () => {
   const r = await rpc(db, 'crew_revoke_demo', { p_token: ana.token, p_id: demoId });
   assert.equal(r.demo.has_file, false); assert.ok(r.demo.revoked_at);

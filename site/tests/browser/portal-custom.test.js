@@ -113,12 +113,10 @@ test('save draft is not gated', async () => {
   assert.equal(s[2][2].p_publish, false); assert.equal(s[2][2].p_data.custom_html, '<p>no markers</p>');
 });
 
-test('upload rejects non-html and >200 KB files', async () => {
+test('upload rejects non-html files', async () => {
   const input = 'input[type=file][accept=".html,text/html"]';
   await page.setInputFiles(input, { name: 'x.txt', mimeType: 'text/plain', buffer: Buffer.from('hi') });
   await page.waitForSelector('text=Pick a single .html file.');
-  await page.setInputFiles(input, { name: 'big.html', mimeType: 'text/html', buffer: Buffer.alloc(204801, 'x') });
-  await page.waitForSelector('text=Custom page is over 200 KB.');
   await page.setInputFiles(input, { name: 'ok.html', mimeType: 'text/html', buffer: Buffer.from(GOOD) });
   await page.waitForSelector('text=Preview ready ✓');
   assert.equal(await page.inputValue(AREA), GOOD);

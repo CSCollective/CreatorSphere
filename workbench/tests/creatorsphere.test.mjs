@@ -157,11 +157,6 @@ test("someone else's listing is refused", async () => {
   await assert.rejects(cs.publish(Buffer.from("<p>"), { kind: "project", id: "zz" }), (e) => e.status === 404 && e.message === "That project isn't yours to edit.");
 });
 
-test("page over 200 KB is refused", async () => {
-  await assert.rejects(cs.publish(Buffer.alloc(204801), { kind: "product", id: "p1" }), (e) => e.status === 400 && e.message === "Custom page is too big (200 KB max).");
-  assert.equal(fake.calls.length, 0);
-});
-
 test("items drops revoked demos", async () => {
   fake.state.demos = [{ id: "d1", title: "A" }, { id: "d2", title: "B", revoked_at: "2026-01-01T00:00:00Z" }];
   fake.state.products = [{ id: "p1", name: "Riser", published: true, cat: "print" }];
@@ -218,4 +213,19 @@ test("readContract reads the repo copy and explains a missing one", async () => 
   assert.equal(await cs.readContract(dir), "X");
   const empty = await fs.mkdtemp(path.join(os.tmpdir(), "cs-empty-"));
   await assert.rejects(cs.readContract(empty), (e) => e.status === 404 && /Set the CreatorSphere folder in Settings/.test(e.message));
+});
+
+test("inlineLocalAssets folds local scripts and files into one page and stays inside the folder", async () => {
+  const fsp = await import("node:fs/promises"), os = await import("node:os"), path = await import("node:path");
+  const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "inl-"));
+  await fsp.mkdir(path.join(dir, "assets"));
+  await fsp.writeFile(path.join(dir, "assets", "a.js"), "window.x='</script>';window.y='<!--<script>';");
+  await fsp.writeFile(path.join(dir, "assets", "p.png"), "PNG");
+  await fsp.writeFile(path.join(dir, "secret.txt"), "nope");
+  const html = '<script src="assets/a.js"></script><img src="assets/p.png"><img src="assets/../secret.txt"><script src="https://cdn.x/y.js"></script>';
+  const out = (await cs.inlineLocalAssets(Buffer.from(html), dir)).toString();
+  assert.match(out, /<script>window\.x='<\\\/script>';window\.y='<\\x21--<script>';<\/script>/);
+  assert.ok(out.includes("data:image/png;base64," + Buffer.from("PNG").toString("base64")));
+  assert.ok(out.includes('src="assets/../secret.txt"') || !out.includes(Buffer.from("nope").toString("base64")));
+  assert.ok(out.includes('src="https://cdn.x/y.js"'));
 });

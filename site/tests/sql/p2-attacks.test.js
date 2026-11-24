@@ -37,13 +37,8 @@ test('spaced markers are accepted; unquoted are refused', async () => {
 });
 
 const MK = '<b data-cs="price"></b><button data-cs="add-to-cart">B</button>';
-test('cap counts bytes: 2-byte chars over 200 KB refused, under accepted', async () => {
-  const over = MK + 'é'.repeat((204800 - MK.length) / 2 + 1);
-  assert.ok(over.length < 204800 && Buffer.byteLength(over) > 204800);
-  assert.equal((await save(over)).message, 'Custom page is too big (200 KB max).');
-  const under = MK + '😀'.repeat(Math.floor((204800 - MK.length) / 4));
-  assert.ok(Buffer.byteLength(under) <= 204800);
-  assert.equal((await save(under)).ok, true);
+test('large pages are accepted', async () => {
+  assert.equal((await save(MK + 'x'.repeat(500000))).ok, true);
 });
 
 test('grants: anon cannot call private.product_json; save funcs are definer with empty search_path', async () => {

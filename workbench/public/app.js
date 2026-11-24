@@ -846,12 +846,12 @@ function previewPane(proj, toAndroid) {
       r.errors.length && h("button", { class: "ai sm", onclick: () => { draft(proj.name, "The web preview of this app is blank. Browser console errors:\n" + r.errors.join("\n") + "\nIf it can run on web, fix it; if it is native-only, tell me what to change or how to preview it instead."); toast("Added to the chat box."); } }, "✦ ask Claude to fix"));
   });
   const devs = h("div", { class: "tabs" });
-  let csLink = null, shop = store.get("shop", "1") !== "0";
+  let csLink = null, shop = true;
   // A listing or portfolio part previews its own page in its own row's frame; otherwise the project's link applies.
   const frameFor = () => { const it = ui.apps.find((a) => a.id === ui.app)?.item; return it?.cs && it.cs.kind !== "demo" ? { kind: it.cs.kind, id: it.cs.id, f: it.folder + "/index.html" } : csLink && { ...csLink, f: "index.html" }; };
   const shopUrl = () => { const l = frameFor(); return l && shop ? `cs-frame.html?p=${enc(proj.name)}&f=${l.f.split("/").map(enc).join("/")}&kind=${l.kind}&id=${enc(l.id)}` : null; };
-  const drawDevs = () => devs.replaceChildren(frameFor() && h("button", { class: "tab" + (shop ? " on" : ""), title: "Show the page inside the real CreatorSphere shop frame", onclick: () => { shop = !shop; store.set("shop", shop ? "1" : "0"); drawDevs(); drawFrame(); } }, "shop frame"), ...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
-    device !== "desktop" && h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate"));
+  const drawDevs = () => devs.replaceChildren(...["phone", "tablet", "desktop"].map((d) => h("button", { class: "tab" + (d === device ? " on" : ""), onclick: () => { device = d; store.set("device", d); drawDevs(); drawFrame(); } }, d)),
+    ...(device !== "desktop" ? [h("button", { class: "tab", title: "Rotate the device between portrait and landscape", onclick: () => { landscape = !landscape; store.set("landscape", landscape ? "1" : ""); drawFrame(); } }, "⟳ rotate")] : []));
   let linksLoaded = false; // a linked project must not flash its raw page before the shop frame is known
   // "open in tab" opens what the frame shows: the shop around the page when there is one, else the dev server.
   const syncOpen = () => { const sh = shopUrl(), u = sh ? new URL(sh, location.href).href : url; openTab.style.display = u ? "" : "none"; if (u) openTab.href = u; };
@@ -888,8 +888,7 @@ function previewPane(proj, toAndroid) {
   reload.onclick = () => { const f = $("iframe.frame"); if (f) f.src = f.src; };
   api(`/projects/${enc(proj.name)}/links`).then((l) => { csLink = l.creatorsphere || null; }).catch(() => {}).finally(() => { linksLoaded = true; drawDevs(); drawFrame(); });
   drawDevs(); drawFrame(); poll().then(() => { if (running) startPolling(poll); });
-  return h("section", { class: "prevcol" }, h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), h("div", { style: "margin-left:auto" }, devs)),
-    h("div", { class: "row" }, startBtn, stopBtn, reload, openTab, h("button", { title: "Show the preview full screen (Esc to leave)", onclick: () => { const f = $("iframe.frame"); if (!f) return toast("Start the preview first."); f.requestFullscreen?.().catch(() => toast("Full screen isn't available here.")); } }, "⛶ full screen"), h("button", { title: "Open the page in a hidden browser and report errors", onclick: runCheck }, "check for errors")), errBox, checkBox, urlLine, frameWrap,
+  return h("section", { class: "prevcol" }, h("div", { class: "row", style: "flex-wrap:nowrap;overflow-x:auto" }, h("span", { class: "lbl", style: "margin:0" }, "Live preview"), startBtn, reload, openTab, h("button", { title: "Show the preview full screen (Esc to leave)", onclick: () => { const f = $("iframe.frame"); if (!f) return toast("Start the preview first."); f.requestFullscreen?.().catch(() => toast("Full screen isn't available here.")); } }, "⛶ full screen"), h("div", { style: "margin-left:auto" }, devs)), errBox, checkBox, urlLine, frameWrap,
     h("div", { class: "row" }, h("span", { class: "lbl", style: "margin:0" }, "Console")), log);
 }
 // ---------- master chat: plan across projects, run through each project's own chats ----------

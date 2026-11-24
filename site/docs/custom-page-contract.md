@@ -5,7 +5,7 @@ You are writing a single HTML file that becomes the custom page for one CreatorS
 ## 1. What you're making
 
 - One self-contained HTML file: inline `<style>` and `<script>`, no other local files.
-- 200 KB max (204800 bytes, UTF-8).
+- No size limit.
 - It renders inside a sandboxed iframe on the CreatorSphere site, under the site's own header and breadcrumb. It runs in an opaque origin, with no access to the site, its cookies or its storage.
 
 ## 2. Required markers (listings)

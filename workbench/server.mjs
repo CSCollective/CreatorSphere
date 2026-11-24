@@ -520,7 +520,7 @@ async function itemPage(project, id, action, body = {}) {
   if (!it) throw httpError(404, "Part not found.");
   const readPage = async () => {
     const dir = await scopedDir(project, it.folder); // refuses a folder that leaves the project
-    try { return await fs.readFile(path.join(dir, "index.html")); } catch { throw httpError(400, `There is no ${it.folder}/index.html to publish yet.`); }
+    try { return await cs.inlineLocalAssets(await fs.readFile(path.join(dir, "index.html")), dir); } catch { throw httpError(400, `There is no ${it.folder}/index.html to publish yet.`); }
   };
   if (it.type === "demo") { // a demo part publishes its page as a client demo, standalone or tied to a portfolio entry
     if (action !== "publish") throw httpError(400, "Demos have no default page.");
@@ -1214,7 +1214,7 @@ async function csRoutes(req, res, m, sub, url) {
     const { project, app, file, target } = await readBody(req);
     const { target: f } = await resolveInApp(project, app || "", file);
     if (!/\.html?$/i.test(f)) throw httpError(400, "Pick an .html file.");
-    const r = await cs.publish(await fs.readFile(f), target);
+    const r = await cs.publish(await cs.inlineLocalAssets(await fs.readFile(f), path.dirname(f)), target);
     const site = c.site || "";
     return json(res, 200, { ...r, link: r.kind === "demo" ? (site ? new URL("client.html", site.replace(/\/?$/, "/")).href : "client.html") : null });
   }
@@ -1228,7 +1228,7 @@ async function csRoutes(req, res, m, sub, url) {
   if (m === "DELETE" && sub === "item") return json(res, 200, await cs.deleteItem(q.get("kind"), q.get("id")));
   if (m === "POST" && sub === "page") {
     if (!["product", "project"].includes(q.get("kind"))) throw httpError(400, "Pick a listing or a portfolio entry.");
-    return json(res, 200, await cs.publish(await readRaw(req, 204800), { kind: q.get("kind"), id: q.get("id") }));
+    return json(res, 200, await cs.publish(await readRaw(req, 134217728), { kind: q.get("kind"), id: q.get("id") }));
   }
   if (m === "DELETE" && sub === "page") return json(res, 200, await cs.clearPage(q.get("kind"), q.get("id")));
   if (m === "POST" && sub === "image") return json(res, 200, { url: await cs.uploadImage(q.get("kind"), await readRaw(req, 10485760)) });

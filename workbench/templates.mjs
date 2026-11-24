@@ -218,7 +218,7 @@ export default function Home() {
 
 const csClaude = (what, kind) => claudeMd(`A CreatorSphere ${what}. It is published to ${kind === "product" ? "listing" : "portfolio entry"} {{csId}} from Workbench.`,
   `- The page MUST follow \`CONTRACT.md\` in this folder (the CreatorSphere custom-page contract). Read it before editing.
-- It must stay ONE self-contained HTML file (\`index.html\`), under 200 KB, with no external network calls.
+- It must stay ONE self-contained HTML file (\`index.html\`), with no external network calls.
 `);
 const csWb = (kind) => `{"creatorsphere":{"kind":"${kind}","id":"{{csId}}"}}\n`;
 

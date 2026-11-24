@@ -24,7 +24,6 @@ export const KEY = "sb_publishable_jbkJ6iDiIE1ZjzOzbarwtg_83tHRXAs";
 const err = (status, message, extra) => Object.assign(new Error(message), { status }, extra);
 
 const DEMO_MAX = 10485760;
-const PAGE_MAX = 204800;
 
 async function rest(method, p, body, headers = {}) {
   const raw = Buffer.isBuffer(body);
@@ -236,12 +235,36 @@ const PAGE = {
   project: { list: "crew_my_projects", rows: "projects", save: "crew_save_project", out: "project", name: "title", gone: "That project isn't yours to edit." },
 };
 
+const MIME = { ".js": "text/javascript", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".svg": "image/svg+xml", ".woff2": "font/woff2", ".woff": "font/woff", ".ttf": "font/ttf", ".otf": "font/otf", ".css": "text/css", ".json": "application/json" };
+// A published page is ONE file, so the local files it points at (assets/…) would be missing on the site.
+// Fold them in: local scripts become inline scripts (with "</script" and "<!--" escaped so the HTML parser cannot end or swallow the tag), everything else becomes a data: URI. Only files inside `dir` are read.
+export async function inlineLocalAssets(buf, dir) {
+  let html = buf.toString("utf8");
+  const root = path.resolve(dir) + path.sep;
+  const read = async (rel) => {
+    const f = path.resolve(dir, rel.split("?")[0].split("#")[0]);
+    if (!f.startsWith(root)) return null;
+    return fs.readFile(f).catch(() => null);
+  };
+  const scripts = [...html.matchAll(/<script\b([^>]*?)\ssrc="(?!https?:|\/\/|data:)([^"]+)"([^>]*)><\/script>/gi)];
+  for (const m of scripts) {
+    const body = await read(m[2]);
+    if (body) html = html.replace(m[0], () => `<script${m[1]}${m[3]}>${body.toString("utf8").replace(/<\/script/gi, "<\\/script").replace(/<!--/g, "<\\x21--")}</script>`);
+  }
+  const refs = new Set(html.match(/(?<![\w./:-])(?:\.\/)?assets\/[\w@%+.\/-]+/g) || []);
+  for (const ref of refs) {
+    const body = await read(ref);
+    const type = MIME[path.extname(ref).toLowerCase()];
+    if (body && type) html = html.split(ref).join(`data:${type};base64,${body.toString("base64")}`);
+  }
+  return Buffer.from(html, "utf8");
+}
+
 export async function publish(html, target) {
   const kind = target?.kind;
   if (kind === "demo") return publishDemo(html, target);
   const k = Object.hasOwn(PAGE, kind) ? PAGE[kind] : null;
   if (!k) throw err(400, "Pick where to publish.");
-  if (html.length > PAGE_MAX) throw err(400, "Custom page is too big (200 KB max).");
   const text = html.toString("utf8");
   if (!text.trim()) throw err(400, "That file is empty.");
   const row = ((await crewRpc(k.list))[k.rows] || []).find((x) => x.id === target.id);
