@@ -13,7 +13,7 @@ const fake = {
       proj('j2', 'Custom One', '<p id="hi">custom</p><script>CreatorSphere.project && (document.body.dataset.t = CreatorSphere.project.title)</script>')],
     project_services: [{ project_id: 'j1', service_id: 'web' }, { project_id: 'j2', service_id: 'web' }],
     project_crew: [{ project_id: 'j1', crew_id: 'c1' }, { project_id: 'j2', crew_id: 'c1' }],
-    services: [{ id: 'web', blurb: '', subs: [] }],
+    services: [{ id: 'web', name: 'App & Web Design', short: 'Web', hue: 25, blurb: '', subs: [] }],
   },
   rpc: {},
 };
@@ -44,11 +44,12 @@ test('back returns to the category page', async () => {
   await page.close();
 });
 
-test('crew chip on a card still goes to the crew page', async () => {
+test('crew chip on a card opens that crew member\'s page', async () => {
   await openWeb();
   await page.locator('article').filter({ hasText: 'Loop Rollout' }).locator('span:text-is("Ana")').click();
   await page.waitForTimeout(200);
   assert.equal(await page.$('h1 >> text=Loop Rollout'), null);
+  assert.ok(await page.isVisible('h1 >> text=Ana'));
   assert.equal(await page.evaluate(() => document.querySelector('nav.cs-nav-full span:nth-child(2)').style.color), 'oklch(0.8 0.17 95)');
   await page.close();
 });

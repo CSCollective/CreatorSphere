@@ -137,3 +137,30 @@ insert into public.products (id, cat, name, price_amount, price_from, digital, b
    'A practical review of your marketing, identifying what''s working, what isn''t, and where the biggest opportunities lie.', true, 18)
 on conflict do nothing;
 insert into public.product_makers (product_id, crew_id) select 'marketing-health-check', id from public.crew where name = 'Squidz' on conflict do nothing;
+
+-- Olly joins (October 2026), bringing a new Video service.
+insert into public.services (id, name, short, hue, blurb, subs, image, sort) values
+  ('video', 'Video', 'Video', 180, 'Creating video projects from the initial idea through to the final edit.',
+   array['Live broadcast','Documentary','Music & events','Outdoors & adventure'],
+   'https://emhtpgfgmtbmscwvpzqq.supabase.co/storage/v1/object/public/media/service/aef9f6d971e192e147a3451d.jpg', 8)
+on conflict do nothing;
+
+insert into public.crew (name, status, bio, photo_url, sort) values
+  ('Olly', 'Looking for adventure', 'Camera operator across sports, music and events, providing still and moving imagery and post-production.',
+   'https://emhtpgfgmtbmscwvpzqq.supabase.co/storage/v1/object/public/media/crew/4f25012fafc084313f6fdbf3.jpg', 9)
+on conflict do nothing;
+
+insert into public.crew_services (crew_id, service_id, capabilities)
+select c.id, v.service_id, v.caps from public.crew c,
+  (values ('photo', array['Events','Landscapes','Wildlife']), ('video', array['Live','Factual','Scripted'])) v(service_id, caps)
+where c.name = 'Olly' on conflict do nothing;
+
+insert into public.projects (id, title, client, year, blurb, image, published, sort) values
+  ('silverstone-f1-fan-zone', 'Silverstone F1 Fan Zone', '', '2026', 'Building video walls and operating cameras across the British GP at the fan zone music stage.', null, true, -4),
+  ('goodwood', 'Goodwood', '', '2026', 'Capturing content for social media platforms as part of Goodwood''s in-house production team across the Members'' Meeting, Festival of Speed and Revival.', null, true, -3),
+  ('queen-of-the-alps', 'Queen of the Alps', '', '2026', 'Shooting producer making a documentary on a unique tradition of Swiss fighting cows.',
+   'https://emhtpgfgmtbmscwvpzqq.supabase.co/storage/v1/object/public/media/project/5da5d1711aa40e247621d22f.jpg', true, -2)
+on conflict do nothing;
+insert into public.project_services (project_id, service_id) values ('silverstone-f1-fan-zone','video'), ('goodwood','video'), ('queen-of-the-alps','video') on conflict do nothing;
+insert into public.project_crew (project_id, crew_id)
+select v.id, c.id from (values ('silverstone-f1-fan-zone'), ('goodwood'), ('queen-of-the-alps')) v(id), public.crew c where c.name = 'Olly' on conflict do nothing;

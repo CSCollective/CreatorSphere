@@ -13,7 +13,7 @@ const fake = {
     projects: [{ id: 'j1', title: 'Loop Rollout', client: 'Loop Mobility', year: '2026', blurb: 'City launch', image: null, custom_html: null }],
     project_services: [{ project_id: 'j1', service_id: 'eng' }],
     project_crew: [{ project_id: 'j1', crew_id: 'c1' }],
-    services: [{ id: 'eng', blurb: '', subs: [] }],
+    services: [{ id: 'eng', name: 'Systems Engineering', short: 'Engineering', hue: 340, blurb: '', subs: [] }],
   },
   rpc: {},
 };
