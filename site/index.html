@@ -1720,23 +1720,23 @@ class Component extends DCLogic {
   _pageHtml = {};
   loadPageHtml(table, id){
     const k = table + ':' + id, sb = window.sb; if (!sb || k in this._pageHtml) return;
-    this._pageHtml[k] = '';
-    Promise.resolve(sb.from(table).select('custom_html').eq('id', id).maybeSingle()).then(r => {
-      const h = (r && !r.error && r.data && r.data.custom_html) || '';
-      if (h) { this._pageHtml[k] = h; this.setState({ pageHtmlAt: Date.now() }); }
-    }, () => {});
+    // null = still fetching: the page shows neither layout yet, so the native one never flashes before a custom one.
+    this._pageHtml[k] = null;
+    const done = h => { this._pageHtml[k] = h; this.setState({ pageHtmlAt: Date.now() }); };
+    Promise.resolve(sb.from(table).select('custom_html').eq('id', id).maybeSingle())
+      .then(r => done((r && !r.error && r.data && r.data.custom_html) || ''), () => done(''));
   }
   viewProject(id){ this.loadPageHtml('projects', id); this.setState({ page:'project', projectId:id, projectFrom:this.state.page, hover:null, navOpen:false }); window.scrollTo(0,0); }
   projectVals(){
     const { projectId, projectFrom } = this.state;
     const all = [...new Map(Object.values(PROJ).flat().map(p => [p.id, p])).values()], p = all.find(x => x.id === projectId); if (!p) return {};
-    const tags = p.tags || [], crew = p.crew || [], html = this._pageHtml['projects:' + p.id] || '', left = !!this.state.gone['project:' + p.id];
+    const tags = p.tags || [], crew = p.crew || [], html = this._pageHtml['projects:' + p.id] || '', wait = this._pageHtml['projects:' + p.id] === null, left = !!this.state.gone['project:' + p.id];
     const more = all.filter(x => x.id !== p.id && (x.crew || []).some(n => crew.includes(n))).slice(0, 4)
         .map(x => ({ title:x.title, client:x.client, year:x.year, tint: ((SVC.find(s => s.id === (x.tags || [])[0]) || {}).tint) || 'oklch(0.8 0.17 95)', view: () => this.viewProject(x.id) }));
     return { id:p.id, title:p.title, client:p.client, year:p.year, blurb:p.blurb, noPhoto:!p.image, photoBg:bgOf(p.image),
       tagList: tags.map(t => SVC.find(s => s.id === t)).filter(Boolean).map(s => ({ label:s.short, tint:s.tint })),
       crewList: crew.map(n => ({ name:n, photoBg: bgOf((CREW.find(c => c.name === n) || {}).photo), go: () => this.go('crew') })), hasCrew: crew.length > 0,
-      custom: !!html, native: !html, frameOn: !!html && !left, left: !!html && left,
+      custom: !!html, native: !html && !wait, frameOn: !!html && !left, left: !!html && left,
       // Under a custom page the shop keeps its own "Made by" and "More from the makers", like a listing page does.
       tint: (tags.map(t => SVC.find(s => s.id === t)).filter(Boolean)[0] || {}).tint || 'oklch(0.8 0.17 95)',
       makerCards: crew.map(n => { const m = CREW.find(x => x.name === n) || {}; return { name:n, photo:m.photo, bio:m.bio, go: () => this.go('crew') }; }),
@@ -1824,10 +1824,10 @@ class Component extends DCLogic {
     const gallery = !imgs.length ? [2,3,4,5].map((n, i) => ({ isSlot:true, id:`prod-${p.id}-${n}`, ph:'Photo ' + n, bd: i < 3 ? '2px solid #f4f3ef' : '0' }))
       : imgs.length > 1 ? imgs.map((u, i) => ({ isImg:true, bg:bgOf(u), label: isVid(u) ? '▶ Video' : '', op: i === sel ? 1 : .5, bd: i < imgs.length - 1 ? '2px solid #f4f3ef' : '0', pick: () => this.setState({ pimg:i }) })) : [];
     // Cart state stays out of the frame's data, so adding to the cart never reloads it.
-    const html = this._pageHtml['products:' + p.id] || '', left = !!this.state.gone['product:' + p.id];
+    const html = this._pageHtml['products:' + p.id] || '', wait = this._pageHtml['products:' + p.id] === null, left = !!this.state.gone['product:' + p.id];
     const customDoc = html ? window.CSDemo.page(html, { kind:'product', data:{ id:p.id, name:p.name, cat:p.cat, catLabel:c.label, price:p.price, amount:amountOf(p),
       from:/^From/.test(p.price), digital, blurb:p.blurb, description:p.description || '', specs, images:imgs, makers:p.makers }, tok:this.tokFor('product:' + p.id) }) : '';
-    return { ...p, custom: !!html, native: !html, frameOn: !!html && !left, left: !!html && left, customDoc,
+    return { ...p, custom: !!html, native: !html && !wait, frameOn: !!html && !left, left: !!html && left, customDoc,
       noPhoto: !imgs.length, photo: curVid ? '' : cur || '', photoBg: bgOf(cur), vid: curVid ? cur : '', hasDesc: !!p.description, tint, catLabel: c.label, gallery, hasGallery: gallery.length > 0, galCols: Math.min(gallery.length || 4, 6), specs,
       cta: inCart ? 'In cart ✓ — view cart' : c.cta + ' — ' + p.price, btnBg: inCart ? tint : '#f4f3ef',
       note: build ? 'The maker will call within 48 hours of your order to spec it with you.' : p.cat === 'service' ? 'The maker will be in touch within 48 hours to arrange it.' : digital ? 'Delivered instantly by email.' : 'Made by the crew, shipped from the workshop.',

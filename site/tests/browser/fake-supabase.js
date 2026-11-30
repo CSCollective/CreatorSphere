@@ -17,7 +17,9 @@
         if (F().missingColumn && cols.split(',').includes(F().missingColumn)) return Promise.resolve({ data: null, error: { message: `column ${t}.${F().missingColumn} does not exist` } }).then(ok, bad);
         let rows = ((F().tables || {})[t] || []).filter(r => filters.every(([c, v]) => r[c] === v));
         const data = single ? (rows[0] || null) : rows;
-        return Promise.resolve({ data, error: null }).then(ok, bad);
+        // __fake.singleDelay holds back single-row reads (custom pages) to expose anything shown while they load.
+        const res = { data, error: null }, ms = single ? F().singleDelay || 0 : 0;
+        return (ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res)).then(ok, bad);
       },
     };
     log('from', t);

@@ -148,6 +148,16 @@ test('page without custom_html keeps the native layout', async () => {
   await page.close();
 });
 
+test('native layout never flashes while the custom page loads', async () => {
+  const page = await openPage(browser, 'index.html', fake(fixture('crew-page.html'), { singleDelay: 500 }));
+  await page.click('nav.cs-nav-full >> text=Store');
+  await page.click('text=Riser');
+  for (let i = 0; i < 4; i++) { assert.equal(await page.$('h1 >> text=Riser'), null); await page.waitForTimeout(100); }
+  await page.waitForSelector('iframe[data-cs-page="product:p1"]');
+  assert.equal(await page.$('h1 >> text=Riser'), null);
+  await page.close();
+});
+
 test('broken crew page still checks out', async () => {
   const { page } = await open('Riser', fixture('broken-page.html'));
   await page.click('[data-cs-bar] button');
