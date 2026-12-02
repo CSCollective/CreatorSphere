@@ -1,0 +1,3 @@
+# The static site lives in site/ since the monorepo move; Netlify must publish it, not the repo root.
+[build]
+  publish = "site"
