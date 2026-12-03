@@ -12,14 +12,15 @@
 <style>
 *{box-sizing:border-box}
 html,body{height:100%}
-body{margin:0;background:#0b0b0a;color:#f4f3ef;font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden}
+body{margin:0;background:#0b0b0a;color:#f4f3ef;font-family:'Archivo',sans-serif;-webkit-font-smoothing:antialiased;overflow:hidden;display:flex;flex-direction:column;height:100vh;height:100dvh}
 a{color:#f4f3ef;text-decoration:none}a:hover{color:oklch(0.8 0.17 95)}
-.bar{height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.bar{flex:none;height:44px;display:flex;align-items:center;gap:10px;padding:0 16px;border-bottom:2px solid #f4f3ef;font:600 12px/1 'JetBrains Mono',monospace;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
 .bar .brand{color:oklch(0.8 0.17 95)}
 .bar #title{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .bar a.back{padding:6px 10px;border:2px solid #f4f3ef}.bar a.back:hover{background:#f4f3ef;color:#0b0b0a}
 .bar button{margin-left:auto;font:inherit;letter-spacing:inherit;text-transform:inherit;padding:6px 10px;border:2px solid #f4f3ef;border-radius:0;background:#0b0b0a;color:#f4f3ef;cursor:pointer}
-#demo{display:block;width:100%;height:calc(100vh - 44px);border:0;background:#fff}
+/* 100vh on phones is taller than the visible screen (address bar), which pushed a demo's bottom nav off-screen. */
+#demo{display:block;width:100%;flex:1;min-height:0;border:0;background:#fff}
 #gone{padding:48px 16px;font-size:18px}
 #gone a{text-decoration:underline}
 [hidden]{display:none!important}
@@ -54,7 +55,7 @@ a{color:#f4f3ef;text-decoration:none}a:hover{color:oklch(0.8 0.17 95)}
     document.getElementById('title').textContent = demo.title;
     const { data: blob, error } = await sb.storage.from('demos').download(demo.path);
     if (error || !blob) return gone();
-    frame.srcdoc = CSDemo.wrap(await blob.text());
+    frame.srcdoc = CSDemo.demo(await blob.text());
     frame.hidden = false;
     document.title = demo.title;
     Promise.resolve(sb.rpc('client_log_view', { p_demo_id: id })).catch(() => {}); // builder is only thenable

@@ -65,3 +65,27 @@ test('page chrome never mentions Claude', async () => {
   const outer = (await page.content()).replace(/srcdoc="[^"]*"/, '');
   assert.doesNotMatch(outer, /claude/i);
 });
+
+const fixed = readFileSync(new URL('fixtures/fixed-app.html', import.meta.url), 'utf8');
+const boxRect = (p) => p.frameLocator('#demo').locator('div').first().evaluate(b => { const r = b.getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
+
+test('a fixed-size demo wider than the screen is scaled to fit, same ratio, centred', async () => {
+  const p = await openPage(browser, 'demo.html#abc', { ...fake, files: { 'demo/aa.html': fixed } });
+  await p.setViewportSize({ width: 400, height: 700 });
+  await p.waitForSelector('#demo[srcdoc]', { state: 'attached' });
+  await p.frameLocator('#demo').locator('#nav').waitFor();
+  await p.waitForTimeout(800);
+  const r = await boxRect(p);
+  const frameH = await p.locator('#demo').evaluate(f => f.getBoundingClientRect().height);
+  assert.ok(Math.abs(r.w - 400) < 1 && Math.abs(r.h - 300) < 1, JSON.stringify(r)); // 800x600 at 0.5
+  assert.ok(Math.abs(r.y - (frameH - 300) / 2) < 1, JSON.stringify([r, frameH])); // centred, blank space round it
+  assert.ok(await p.frameLocator('#demo').locator('#nav').isVisible());
+});
+
+test('a demo that already fits is not scaled', async () => {
+  const p = await openPage(browser, 'demo.html#abc', fake);
+  await p.setViewportSize({ width: 400, height: 700 });
+  await p.waitForSelector('#demo[srcdoc]', { state: 'attached' });
+  await p.waitForTimeout(800);
+  assert.equal(await p.frameLocator('#demo').locator('body').evaluate(b => b.style.transform), '');
+});
