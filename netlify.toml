@@ -1,3 +1,5 @@
 # The static site lives in site/ since the monorepo move; Netlify must publish it, not the repo root.
+# base = "/" overrides a stale dashboard Base directory (Creatorsphere/Site), which fails the deploy before the build starts.
 [build]
+  base = "/"
   publish = "site"
